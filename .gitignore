@@ -1,0 +1,11 @@
+vendor/
+storage/logs/*
+storage/temp/*
+storage/templates_compile/*
+storage/templates_cache/*
+!storage/logs/.gitkeep
+!storage/temp/.gitkeep
+!storage/templates_compile/.gitkeep
+!storage/templates_cache/.gitkeep
+.phpunit.result.cache
+composer.lock
