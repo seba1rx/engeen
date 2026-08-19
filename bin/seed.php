@@ -53,7 +53,8 @@ try {
                 'created_at' => '2025-03-06 14:14:02',
                 'updated_at' => '2025-03-06 14:14:02',
                 'email' => 'sebastian.basilio.a@gmail.com',
-                'password' => 'engeen',
+                // plaintext is 'engeen' — hashed because User::checkCredentials() uses password_verify()
+                'password' => password_hash('engeen', PASSWORD_DEFAULT),
                 'person_id' => 1,
             ]
         ],

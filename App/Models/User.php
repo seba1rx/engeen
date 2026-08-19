@@ -50,6 +50,15 @@ class User extends Model
             ->first();
     }
 
+    /**
+     * Looks up the user by email and verifies the given plaintext password
+     * against the stored hash with password_verify(). The password is never
+     * compared in SQL and the hash is stripped from the returned row.
+     *
+     * @param string $email
+     * @param string $password - plaintext, as submitted by the login form
+     * @return array {is_ok: bool, data: array|false}
+     */
     public static function checkCredentials(string $email, string $password): array
     {
         $conn = new DatabaseHandler(self::$null_val);
@@ -57,14 +66,25 @@ class User extends Model
             SELECT
                 u.id,
                 u.email,
+                u.password,
                 u.person_id,
                 p.name AS 'person_name'
             FROM users u
             LEFT JOIN people p ON p.id = u.person_id
             WHERE u.email = ?
-            AND u.password = ?
         ";
-        return $conn->rawQuery($query, 'select_one', ['email' => $email, 'password' => $password]);
+        $result = $conn->rawQuery($query, 'select_one', ['email' => $email]);
+
+        if (!$result['is_ok'] || $result['data'] === false || $result['data'] === null) {
+            return ['is_ok' => $result['is_ok'], 'data' => false];
+        }
+
+        if (!password_verify($password, $result['data']['password'])) {
+            return ['is_ok' => true, 'data' => false];
+        }
+
+        unset($result['data']['password']);
+        return $result;
     }
 
     public function getUserImageAttribute($value): string

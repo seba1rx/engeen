@@ -1,0 +1,307 @@
+# Engeen
+
+> Opinionated SPA-oriented PHP framework/scaffold built on top of [Exhaust](vendor/seba1rx/exhaust/llms.txt). All HTTP communication is JSON except for the initial page load. The frontend never renders templates itself — PHP controllers queue typed **Commands** (inject HTML, run a script, show a dialog...) and a JS client (`Engeen` global, shipped as `resources/js/engeen.js`) executes them in the browser.
+
+PHP >= 8.4 · Composer package `seba1rx/engeen` · depends on `seba1rx/exhaust` (namespace `Exhaust\`, autoloaded from `vendor/`) · app code lives in namespace `App\`, PSR-4 from `App/`
+
+This file documents the **consumer/app layer** (this repo). For the engine internals (contracts, `Commands`, `Request`, PSR integration, template facades) read [`vendor/seba1rx/exhaust/llms.txt`](vendor/seba1rx/exhaust/llms.txt) first — everything below assumes that context.
+
+---
+
+## Mental model
+
+```
+Browser
+  │  full page load (no X-Requested-With header)        → RequestType::Navigation
+  │  Engeen.request.get/post/put/delete()                → RequestType::Fetch (header: X-Requested-With: fetch)
+  ▼
+public/index.php  →  require bootstrap.php  →  app()->run()
+                                                    │
+                              request->isNavigation()  →  renders conf.template_engine.default.main, Commands::echo(), done
+                              request->isAsync()       →  router->direct() → Controller::method() → Commands::all()
+                                                    │
+                                            Commands::validateCommands()
+                                                    │
+                              Navigation → raw HTML body   |   Async → JSON body (the Commands array)
+```
+
+- **One route = one controller method.** There is no "render a full page then hydrate" split — `showLandingPage`/`showStartPage` render a full template via `Commands::echo()`; every other action injects HTML into an existing node via `Commands::html($nodeId, $html)` or returns data via `Commands::apiResponse()`.
+- `App::run()` (`vendor/seba1rx/exhaust/src/App.php`) is the **only** request lifecycle — there's no separate `Handler` class anymore (that used to be true in older `seba1rx/exhaust` versions; as of v1.0.4 `App::run()` itself calls `validateRemoteAddress()` and `validateJwtToken()` before routing, so `config.php`'s `access.*` and `jwt.*` blocks are actually enforced).
+- `App/Controllers/NotFound.php` is required to exist — `Exhaust\Routing\Router` hard-imports `App\Controllers\NotFound` and instantiates it whenever no route matches. It already exists in this scaffold; don't delete it.
+- `Router`'s constructor validates all loaded routes for ambiguity (same HTTP method + same segment count + no differing literal segment) and throws immediately if it finds any — a routing mistake in `config/routes.php` fails fast at boot, not silently at request time.
+
+---
+
+## Directory map
+
+```
+App/
+  Controllers/
+    Controller.php        # base class — all controllers extend this
+    NotFound.php           # invoked by the Router on unmatched routes, must exist
+    Authentication/        # sub-namespaces mirror URL grouping, not REST resources
+  Middlewares/              # invokable classes, App\Middlewares\{ClassName}
+  Models/                   # Eloquent models, App\Models\{Name}
+Database/
+  Migration.php             # single file: static up()/down(), no per-migration files
+bin/
+  migrate.php                # DROPS and recreates every table, then exits — dev only
+  seed.php                   # inserts the fixture rows defined inline in the script
+  publish-assets.php         # copies engeen.js + dialog drivers from vendor/ into public/assets/js
+config/
+  config.php, routes.php, constants.php, eloquent.php
+  templating/{engine}.php    # one file per template engine, only the active one is loaded
+public/
+  index.php                  # entry point, the only place that calls app()->run()
+  assets/{css,js,img,libraries,tpl}/   # empty scaffold — run `php bin/publish-assets.php` first, see gotchas
+resources/
+  templates/                 # your app's views (empty by default)
+  engeen_templates/          # framework-provided views: landing, login, main, demos
+  html_curtains/              # maintenance / construction static pages (App::enMantencion/enConstruccion)
+storage/
+  logs/, templates_compile/, templates_cache/, temp/
+tests/Engeen/                # phpunit.xml points here, empty scaffold
+bootstrap.php                # loaded by both public/index.php and every bin/ script
+```
+
+---
+
+## Recipes
+
+### 1. Add a full-page (Navigation) route
+
+```php
+// config/routes.php
+$routes
+    ->registerGetRoute('/reports', [App\Controllers\ReportController::class, 'index'])
+    ->name('reports')
+    ->middlewares(['Authentication']);   // full-page auth guard — see §3
+```
+
+```php
+// App/Controllers/ReportController.php
+namespace App\Controllers;
+
+use Exhaust\Response\Commands;
+
+class ReportController extends Controller
+{
+    public function index(): array
+    {
+        $html = app()->render('reports/index.html.twig', ['reports' => Report::all()]);
+        Commands::echo(html: $html);      // full body replacement — only for Navigation entry points
+        return Commands::all();
+    }
+}
+```
+
+Put the template in `resources/templates/reports/index.html.twig` (app templates, not `engeen_templates/`).
+
+### 2. Add an async (XHR/Fetch) endpoint that updates part of the page
+
+```php
+// config/routes.php
+$routes
+    ->registerPostRoute('/reports/{id}/refresh', [App\Controllers\ReportController::class, 'refresh'])
+    ->name('reports.refresh')
+    ->middlewares(['XHRAuthentication']);   // async guard — see §3
+```
+
+```php
+public function refresh(mixed $id): array
+{
+    $report = Report::find($id);
+    $html = app()->render('reports/_row.html.twig', ['report' => $report]);
+    Commands::html("report_row_{$id}", $html);   // FIFO-injected into #report_row_{id}
+    return Commands::all();
+}
+```
+
+Call it from a template with the shipped JS client:
+
+```html
+<button onclick="Engeen.request.post({url: '/reports/1/refresh', showLoading: true})">Refresh</button>
+```
+
+> Route params (`{id}`) are passed positionally to the action method in declaration order — `edit(mixed $id)`, not via a request object.
+
+### 3. Protecting a route — pick the middleware that matches the request type
+
+Two middlewares ship with this scaffold and they are **not interchangeable**:
+
+| Middleware | Mechanism | Use on |
+|---|---|---|
+| `Authentication` | `header("Location: /login")`, execution continues | Navigation routes (full page loads) — the browser follows the redirect and ignores the body |
+| `XHRAuthentication` | sets `app()->terminate_session = true` | Async routes (Fetch/XHR) — the Router sees the flag right after middleware runs and returns `[]` **without calling the action**, producing an empty `{}` JSON response |
+
+Putting `Authentication` on an XHR-only route sends a `Location` header the fetch client never follows and then still executes the action (the header alone doesn't stop PHP). Putting `XHRAuthentication` on a Navigation route silently produces an empty response and `App::sendHTTPResponse()` throws (`No se ha encontrado una respuesta en el comando echo`) because there is no `echo` command. Match the middleware to how the route is actually called — both `App/Middlewares/Authentication.php` and `XHRAuthentication.php` carry a docblock with this same explanation.
+
+Middlewares are resolved as `\App\Middlewares\{name}` and instantiated with no constructor args, then invoked as `$middleware(app()->request->payload)` — your `__invoke()` may accept the payload as its first (optional) parameter, or ignore it entirely like the two built-in ones do.
+
+### 4. Talk back to the frontend (dialogs, toasts, scripts, logs)
+
+```php
+use Exhaust\Response\Commands;
+
+$dialog = Commands::dialogBuilder(
+    icon: 'success',
+    title: 'Saved',
+    text: 'The record was updated.',
+    btn_confirm: ['text' => 'Ok', 'callback' => "Engeen.route('/reports')"],
+);
+Commands::dialog(type: 'success', options: $dialog);
+
+Commands::log('info', 'Report refreshed', ['id' => $id]);   // console.log with a colored label
+Commands::script("document.title = 'Reports';");             // arbitrary JS, minified server-side
+return Commands::all();
+```
+
+`dialogBuilder()` is the safe way to build the `options` array `Commands::dialog()` expects — it validates button/timer shapes and JS-minifies callbacks; hand-building the array is easy to get wrong against `Commands::validateCommands()`.
+
+### 5. Add a model + table
+
+1. Add the `Manager::schema()->create(...)` block to `Database\Migration::up()` **and** the matching `dropIfExists()` to `down()`, in FK-safe order (children before the parents they reference on `up()`, reverse on `down()` — see the existing `users_user_profiles` → `users`/`user_profiles` → `people` → `genders` chain).
+2. Add the Eloquent model in `App/Models/`, extending `Illuminate\Database\Eloquent\Model`, with `$table`, `$fillable`, `$hidden`.
+3. Add its seed rows to the `$modelData` array in `bin/seed.php` if you want fixtures.
+4. Run `php bin/migrate.php` then `php bin/seed.php`.
+
+Pivot tables with extra columns (like `is_active` on `users_user_profiles`) get their own model extending `Illuminate\Database\Eloquent\Relations\Pivot`, wired via `->using(PivotModel::class)` on the `belongsToMany()` side that needs to read the extra column, and `->withPivot('col')` on both sides.
+
+### 6. Return plain JSON instead of commands (API mode)
+
+```php
+public function status(): array
+{
+    Commands::apiResponse(['ok' => true, 'ts' => time()]);
+    return Commands::all();
+}
+```
+
+`apiResponse()` cannot be combined with other commands in the same response — it's meant for endpoints the JS client's `Engeen.executeCommands()` doesn't need to interpret (e.g. consumed by `fetch().then(r => r.json())` directly, or by a non-Engeen client).
+
+---
+
+## Routing mechanics (`config/routes.php`)
+
+```php
+$routes = new Route();
+$routes->registerGetRoute('/users/{id}/edit', [App\Controllers\UserController::class, 'edit'])
+    ->name('user.edit')
+    ->middlewares(['Authentication']);
+return $routes->all();
+```
+
+- `registerGetRoute` / `registerPostRoute` / `registerPutRoute` / `registerDeleteRoute` — one array per HTTP method, matched independently.
+- Matching is **segment-count + literal-segment** based, not regex: the router first filters candidate routes by the number of `/`-separated segments, then requires every non-`{param}` segment to match literally at the same position. `{id}` segments accept any value and are typed (`string`/`integer`/`double`/`boolean`) by sniffing the URL value, but the type isn't enforced against a pattern.
+- Two routes with the same method, same segment count, and no distinguishing literal segment will silently shadow each other (first match wins in declaration order) — keep resource paths conventional (`/users/{id}/edit` vs `/users/{id}` — different segment counts — rather than two 2-segment routes that only differ by where the param sits).
+- `->name()` is required to get a stable key; without it the route is stored under a random serial that changes every process, which is harmless for matching but useless if you ever need to look a route up by name.
+- The route array (`[Controller::class, 'method']`) also supports single-action invokable controllers by omitting the method — `[SomeInvokable::class]` — routed via `$obj($payload)` instead of `$obj->method($payload)`.
+
+---
+
+## Commands cheatsheet
+
+| Call | Effect | Notes |
+|---|---|---|
+| `Commands::echo(html: $html)` | Replace the whole `<body>`/response | Use for Navigation-entry actions only |
+| `Commands::html($nodeId, $html)` | `innerHTML` of `#$nodeId` | Repeatable per response, FIFO order, `$nodeId` must exist in the DOM already |
+| `Commands::script($js)` | `eval()`'d client-side | Minified server-side via `MinifyTool::js` |
+| `Commands::dialog($type, $options)` | SweetAlert2-shaped dialog via the registered driver | Build `$options` with `Commands::dialogBuilder(...)`, don't hand-roll it |
+| `Commands::log($type, $text, $details = null)` | Labeled `console.log` | `$type` ∈ `info\|error\|debug\|warning` |
+| `Commands::assignValue($var, $value)` | `window.$var = $value` | |
+| `Commands::apiResponse($data)` | Plain JSON payload | Exclusive — don't combine with other commands |
+| `Commands::includeScript($src)` / `includeCss($src)` | Injects a `<script>`/`<link>` | Put **before** the `script`/`html` command that depends on it — commands execute FIFO |
+| `Commands::all()` | Return queued commands | Always the controller's return value |
+
+`Commands` is a static accumulator scoped to one PHP process/request — fine in production (one process per request), but reset it explicitly between assertions if you ever add PHPUnit tests that touch it.
+
+---
+
+## Frontend contract — `Engeen` JS client
+
+`vendor/seba1rx/exhaust/resources/js/engeen.js` defines a **global `Engeen` object** (zero dependencies, uses `fetch()`): `Engeen.request.{get,post,put,delete}({url, payload, showLoading, before_script, done_script})`, `Engeen.route(path)` / `Engeen.redirect(url)` (both just `window.location.replace`), `Engeen.form.getData(formId)`, `Engeen.setDialogDriver(driver)` + a driver from `resources/js/drivers/` (SweetAlert2 or Notiflix), and `Engeen.executeCommands(response)` which interprets everything in the Commands table above.
+
+`resources/engeen_templates/login/login.html.twig` and `main/starter.html.twig` call `Engeen.form.getData(...)`, `Engeen.request.post/get(...)`, load `engeen.js` + a driver, and register it with `Engeen.setDialogDriver(...)` — that's the pattern to copy for new templates. As of `seba1rx/exhaust` v1.0.4 the vendor package's own bundled templates (`vendor/seba1rx/exhaust/resources/templates/`) follow the same `Engeen.*` pattern — no more `Exhaust.*` mismatch either way.
+
+**`public/assets/*` ships empty** (`.gitkeep` only) — run `php bin/publish-assets.php` after `composer install` to publish `engeen.js` + the dialog drivers into `public/assets/js/`. That script does **not** cover the rest of what the bundled templates reference: `assets/js/jquery_3.7.1.js` / `jq_extensions.js` (leftover references — not actually needed, `engeen.js` has zero dependencies), a Bootstrap-based admin theme under `assets/tpl/`, SweetAlert2 under `assets/libraries/`, and Icomoon icons. Those are third-party and not vendored — either supply them yourself or trim the `<head>`/`<script>` tags down to what you actually ship.
+
+---
+
+## Models / DB
+
+- Standard Eloquent, `Illuminate\Database\Capsule\Manager` bootstrapped once in `config/eloquent.php` from the active `DB.environment.{DB.use}` block, connected via `Illuminate\Database\Eloquent\Model` as usual — nothing Engeen-specific here.
+- `App\Models\User` shows the raw-SQL escape hatch for cases Eloquent doesn't fit (e.g. auth lookups): `new \Exhaust\DB\DBConnection\DatabaseHandler(null)` then `->rawQuery($sql, 'select_one'|'select_scalar'|'select_many'|'update'|'insert'|'delete', $positionalArgs)`, `?`-placeholders bound positionally.
+- `User::checkCredentials()` fetches by email only (password is never compared in SQL) and verifies with `password_verify()` in PHP; `bin/seed.php` inserts the fixture user's password via `password_hash('engeen', PASSWORD_DEFAULT)`. Follow the same pattern for any other credential check you add — never compare passwords with `=` in a query.
+- Relation helper methods on models (`profiles()`, `activeProfile()`, `person()`) eagerly `->get()`/`->first()` instead of returning the relation builder — call them as methods (`$user->person()`), not as dynamic properties (`$user->person`), and assign the result manually if a template needs it (see `Wellcome::showStartPage()`: `$user->person = $user->person();`).
+
+---
+
+## Config reference
+
+`config/config.php` returns an array, converted to a `stdClass` tree (`app()->conf`, accessed with `->`, not `[]`). Beyond what's in `README.md`:
+
+| Key | Purpose |
+|---|---|
+| `jwt.uses_token` / `token_type` / `token_hash` | If `uses_token` is true, `App::run()` parses the `Authorization: Bearer ...` header itself and stores the token at `app()->conf->jwt->token` before routing — actually enforced, not just parsed on request |
+| `access.validate_remote_request_address` / `allowed_remote_request_addresses` | Enforced in `App::run()` before routing — throws if the remote IP isn't in the allow-list when enabled |
+| `websocket.*` | Thruway WebSocket service connection info (`library`, `service_ip/port/url/protocol`) — not wired into the HTTP request lifecycle, consumed only if you build a WS-facing controller/worker |
+| `debug.database` | Toggles query logging in `DatabaseHandler` |
+| `template_engine.configuration.shouldMinifyOutput` | `app()->render()` runs `MinifyTool::html()` on the output when true — `Commands::echo()` does **not** minify separately, it relies on `render()` having already done it |
+
+`constants` entries are `define()`'d globally on every request via `App::createConstants()` — good for feature flags, bad for anything that needs to change without a redeploy.
+
+---
+
+## CLI
+
+```bash
+php bin/migrate.php          # if the configured DB exists: drops ALL tables then recreates them from Migration::up() — no incremental/versioned migrations, destructive every run
+php bin/seed.php             # inserts the fixture rows hardcoded in bin/seed.php — re-running duplicates rows (no upsert/truncate)
+php bin/publish-assets.php   # copies engeen.js + resources/js/drivers/*.js from vendor/ into public/assets/js — safe to re-run, just overwrites
+```
+
+Both scripts `require bootstrap.php`, which detects CLI SAPI and **skips session + template engine init** — don't call `app()->render()` or touch `$_SESSION` from a `bin/` script.
+
+---
+
+## Known gotchas
+
+Fixed (kept here so an agent doesn't "rediscover" and re-fix them). Everything below was fixed either in this repo directly, or upstream in `seba1rx/exhaust` as of v1.0.4 (pulled in via `composer update`):
+
+- ~~`Exhaust.*` vs `Engeen.*` in shipped templates~~ — fixed both in `resources/engeen_templates/` (this repo) and in the vendor package's own bundled templates (v1.0.4).
+- ~~No password hashing~~ — fixed, see Models/DB above.
+- ~~`public/assets/*` had no way to get the framework's own JS in place~~ — fixed via `bin/publish-assets.php` (still doesn't cover third-party theme assets, see Frontend contract above).
+- ~~`Exhaust\Handler` was dead code, `access.*`/`jwt.*` config had no effect~~ — `Handler.php` was removed upstream; `App::run()` now performs remote-address and JWT validation itself, see Mental model and Config reference above.
+- ~~Route matching had no ambiguity detection~~ — `Router`'s constructor now validates all routes and throws on ambiguous ones, see Mental model above.
+- ~~`GET /documentation` threw~~ — `Manager::showDocumentation()` was fixed upstream (correct template path, proper `Commands::echo()`/`Commands::all()` shape); the route in `config/routes.php` works.
+
+Still open — inherent to how this scaffold is structured, not a bug to chase:
+
+- **`Authentication` vs `XHRAuthentication` are not interchangeable** — pick per request type (§3 above); both middleware classes carry a docblock explaining why, but the distinction isn't enforced by the router, so nothing stops you from wiring the wrong one to a route. Mismatching them produces either a silently-ignored redirect header or a `LogicException` on an empty Navigation response.
+- **`bin/migrate.php` is fully destructive** — it drops and recreates every table on each run; there's no per-migration versioning, so schema changes mean editing the single `up()`/`down()` pair and re-running against a disposable dev DB.
+- **`Piston::$globals` must stay `array`-typed and `castToDetectedType()`/`"FALSE"` quirks** — inherited from Exhaust, see [`vendor/seba1rx/exhaust/llms.txt`](vendor/seba1rx/exhaust/llms.txt) for the full list of engine-level gotchas (also covers the PSR-15/legacy middleware dual-dispatch contract, PHP 8.4 interface property rules, and why `Request` is intentionally mutable — note that file's own "Source layout" still lists a `Handler.php` that no longer exists, tracked in `to_fix.txt`).
+
+---
+
+## Source layout (this repo)
+
+```
+App/
+├── Controllers/
+│   ├── Controller.php              ← base class, runs middlewares in the constructor
+│   ├── NotFound.php                 ← required by Exhaust\Routing\Router
+│   ├── Wellcome.php                 ← landing / login / logout / start (Navigation entry points)
+│   ├── UserController.php           ← REST-shaped skeleton + one XHR action (showUserProfile)
+│   └── Authentication/Authenticate.php  ← POST /login handler
+├── Middlewares/
+│   ├── Authentication.php           ← redirect guard, for Navigation routes
+│   └── XHRAuthentication.php        ← terminate_session guard, for async routes
+└── Models/
+    ├── User.php, Person.php, Gender.php
+    ├── UserProfile.php              ← belongsToMany(User) via pivot
+    └── UsersUserProfile.php         ← Pivot model, carries is_active
+Database/Migration.php               ← up()/down(), single-file schema
+bin/{migrate,seed,publish-assets}.php
+config/{config,routes,constants,eloquent}.php + templating/{engine}.php
+bootstrap.php                        ← shared by public/index.php and bin/*.php
+```

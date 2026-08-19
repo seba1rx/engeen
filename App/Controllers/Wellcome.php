@@ -45,7 +45,7 @@ class Wellcome extends Controller
             text: 'Your session has finished',
             btn_confirm: [
                 'text' => 'Ok',
-                'callback' => "Exhaust.route('/login')",
+                'callback' => "Engeen.route('/login')",
             ],
         );
         Commands::dialog(type: 'info', options: $dialog);

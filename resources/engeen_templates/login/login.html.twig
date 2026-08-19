@@ -15,9 +15,13 @@
         </script>
     {% endif %}
 
-    <script src="assets/js/jquery_3.7.1.js"></script>
-    <script src="assets/js/jq_extensions.js"></script>
-    <script src="assets/js/engine.js"></script>
+    <!-- dialog library, needed by the swal2 driver registered below -->
+    <script src="assets/libraries/sweetalert2_v_11.14.5/sweetalert2.all.min.js"></script>
+    <!-- engeen core (Engeen.request / Engeen.route / Engeen.form / Engeen.executeCommands) -->
+    <script src="assets/js/engeen.js"></script>
+    <!-- dialog/toast driver -->
+    <script src="assets/js/drivers/engeen-swal2-driver.js"></script>
+    <script>Engeen.setDialogDriver(EngeenSwal2Driver);</script>
 </head>
 
 <body class="login-bg">
@@ -56,11 +60,9 @@
 
     <script>
         function attemptLogin() {
-            let formData = Exhaust.form.getData('login_form');
-            Exhaust.request.post({url: '/login', payload: formData, showLoading: true});
+            let formData = Engeen.form.getData('login_form');
+            Engeen.request.post({url: '/login', payload: formData, showLoading: true});
         }
     </script>
-
-    <script src="assets/libraries/sweetalert2_v_11.14.5/sweetalert2.all.min.js"></script>
 </body>
 </html>

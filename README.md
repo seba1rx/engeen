@@ -14,7 +14,10 @@ All HTTP communication is JSON. The frontend drives navigation via XHR; the back
 git clone https://github.com/seba1rx/engeen.git my-project
 cd my-project
 composer install
+php bin/publish-assets.php   # copies engeen.js + dialog drivers into public/assets/js
 ```
+
+`public/assets/*` ships as an empty scaffold. `bin/publish-assets.php` publishes the framework's own JS client (`engeen.js` and its dialog drivers) from the `seba1rx/exhaust` package into `public/assets/js`. Everything else the bundled templates in `resources/engeen_templates/` reference — jQuery, a Bootstrap admin theme under `assets/tpl/`, SweetAlert2, Icomoon icons — is third-party and not published by this script; supply it yourself or trim those templates.
 
 ---
 
@@ -228,8 +231,9 @@ $html = app()->render('landing/landing.html.twig', ['key' => $value]);
 ## CLI
 
 ```bash
-php bin/migrate.php   # Drop and recreate all tables
-php bin/seed.php      # Populate tables with base data
+php bin/migrate.php          # Drop and recreate all tables
+php bin/seed.php             # Populate tables with base data
+php bin/publish-assets.php   # Copy engeen.js + dialog drivers into public/assets/js
 ```
 
 ---
@@ -237,3 +241,11 @@ php bin/seed.php      # Populate tables with base data
 ## Dependency
 
 This framework depends on [seba1rx/exhaust](https://packagist.org/packages/seba1rx/exhaust) for the core engine (router, request/response, session, logging, DB, template facades).
+
+---
+
+## AI-assisted / agentic development
+
+See [`llms.txt`](llms.txt) for a guide aimed at LLM coding agents — request lifecycle, copy-paste recipes for common tasks (routes, controllers, middlewares, models, Commands), and known framework gotchas. The engine-level equivalent lives at [`vendor/seba1rx/exhaust/llms.txt`](vendor/seba1rx/exhaust/llms.txt).
+
+[`to_fix.txt`](to_fix.txt) tracks known bugs that live in the `seba1rx/exhaust` package itself (not in this repo) — kept at this project's root rather than inside `vendor/`, since anything written there is wiped on the next `composer install`/`update`.

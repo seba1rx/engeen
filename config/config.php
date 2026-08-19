@@ -3,7 +3,7 @@ return [
     "debug" => [
         /**
          * Enables console.log output of request/response data in the frontend JS client.
-         * @see public/assets/js/engine.js
+         * @see public/assets/js/engeen.js
          */
         "frontend" => true,
         /**
