@@ -6,7 +6,7 @@ Moves the skeleton to `seba1rx/exhaust` 1.2.1 and `seba1rx/sessionadmin` 3.0.3 a
 
 ### Security
 
-- **Login accepted any password.** `Authenticate::verifyCredentials()` treated `is_ok = true, data = false` (wrong credentials) as success and answered "Logged in!". It now requires a user, uses one message for every failure, verifies a dummy hash for unknown emails, requires string fields read from `rawBody()` (the payload cast turned `"123456"` into int and `"TRUE"` into bool) and answers a dialog instead of a 500 when `createUserSession()` throws.
+- **The demo login ignored the credential check.** `Authenticate::verifyCredentials()` treated `is_ok = true, data = false` (wrong credentials) as success and answered "Logged in!" (fine for a demo, unsafe when copied into a real app). It now requires a user, uses one message for every failure, verifies a dummy hash for unknown emails, requires string fields read from `rawBody()` (the payload cast turned `"123456"` into int and `"TRUE"` into bool) and answers a dialog instead of a 500 when `createUserSession()` throws.
 - **Logout did not log out** (it only set a flag) and was a GET (CSRF). It is now `POST /logout` and calls `sessionManager->terminate()`.
 - **Guards did not guard.** `Authentication` sent a `Location` header and let the controller run (protected content went in the body); `XHRAuthentication` answered `{}`. Replaced by the `RequireAuth` route middleware (alias `auth`): it cuts, with a redirect on navigation of raw/api routes and 401 otherwise.
 - **Guards read keys nobody wrote.** `$_SESSION['isUser']`/`['user_id']` never existed (sessionadmin writes `$_SESSION['sessionadmin']['isUser'|'id_user']`). `App\Support\AuthSession` is now the single reader.
