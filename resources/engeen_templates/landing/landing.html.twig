@@ -39,11 +39,23 @@
         </footer>
     </div>
     <script>
-        // Public shell: a browser navigation to any SPA route lands here, and the
-        // real view is requested by fetch (so route middlewares run on it).
-        if (location.pathname !== "/") {
-            Engeen.request.get({url: location.pathname + location.search});
-        }
+        // Public shell: a browser navigation to any SPA route lands here (the server never
+        // renders protected content for it), and the real view is requested by fetch so
+        // the route middlewares run on it.
+        (async () => {
+            if (location.pathname === "/") return;
+            let res;
+            try {
+                res = await fetch(location.pathname + location.search, {headers: {"X-Requested-With": "fetch"}});
+            } catch (e) {
+                return Engeen.request.onError(0, null);
+            }
+            if (res.status === 401) return Engeen.route("/login"); // not logged in
+            let data = null;
+            try { data = await res.json(); } catch (e) { /* not JSON */ }
+            if (Engeen.hasCommands(data)) await Engeen.executeCommands(data);
+            else Engeen.request.onError(res.status, data);
+        })();
     </script>
 </body>
 

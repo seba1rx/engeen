@@ -2,50 +2,54 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../bootstrap.php';
-
-use Exhaust\Logging\CliLog;
-
-error_reporting(-1);
-ini_set('display_errors', '1');
-
 /**
- * Copies the framework-provided frontend client (engeen.js + dialog drivers)
- * from vendor/seba1rx/exhaust/resources/js into public/assets/js.
+ * Copies the framework frontend client (engeen.js + dialog drivers) from
+ * vendor/seba1rx/exhaust/resources/js into public/assets/js.
  *
- * public/assets/* ships empty in this scaffold — everything else referenced
- * by resources/engeen_templates/ (jQuery, the Bootstrap admin theme under
- * assets/tpl/, SweetAlert2, Icomoon icons) is third-party and NOT published
- * by this script; supply those yourself or trim the templates that need them.
+ * Run it after `composer update`: public/assets/js is committed, and
+ * tests/AssetsTest.php fails when it differs from the installed vendor copy.
+ * Standalone on purpose (no bootstrap): it works before .env exists, and a
+ * missing dependency is reported but never aborts the run (exit code 0, so
+ * it can sit in composer scripts).
+ *
+ * jQuery, the admin theme (assets/tpl/), SweetAlert2 and Icomoon icons used by
+ * resources/engeen_templates/ are third-party and are NOT published here.
  */
 
-$sourceJsFile   = APP_ROOT . '/vendor/seba1rx/exhaust/resources/js/engeen.js';
-$sourceDrivers  = APP_ROOT . '/vendor/seba1rx/exhaust/resources/js/drivers';
-$targetJsDir    = APP_ROOT . '/public/assets/js';
-$targetDrivers  = $targetJsDir . '/drivers';
+$root = dirname(__DIR__);
+$source = $root . '/vendor/seba1rx/exhaust/resources/js';
+$target = $root . '/public/assets/js';
 
-function copyOne(string $from, string $to): void
-{
+$say = static fn (string $level, string $text) => print("[{$level}] {$text}" . PHP_EOL);
+
+if (!is_dir($source)) {
+    $say('warn', "seba1rx/exhaust is not installed ({$source} not found): nothing published. Run `composer install` first.");
+    exit(0);
+}
+
+if (!is_dir($target . '/drivers') && !mkdir($target . '/drivers', 0775, true) && !is_dir($target . '/drivers')) {
+    $say('warn', "Could not create {$target}/drivers");
+    exit(0);
+}
+
+$files = ['engeen.js' => $source . '/engeen.js'];
+foreach (glob($source . '/drivers/*.js') ?: [] as $driver) {
+    $files['drivers/' . basename($driver)] = $driver;
+}
+
+$published = 0;
+foreach ($files as $relative => $from) {
     if (!is_file($from)) {
-        echo CliLog::error("Source file not found: {$from}") . PHP_EOL;
-        return;
+        $say('warn', "Source not found, skipped: {$from}");
+        continue;
     }
-    copy($from, $to);
-    echo CliLog::success('Published ' . basename($to)) . PHP_EOL;
+    if (@copy($from, $target . '/' . $relative)) {
+        $say('ok', "Published {$relative}");
+        $published++;
+    } else {
+        $say('warn', "Could not write {$target}/{$relative}");
+    }
 }
 
-if (!is_dir($targetDrivers)) {
-    mkdir($targetDrivers, 0775, true);
-}
-
-copyOne($sourceJsFile, $targetJsDir . '/engeen.js');
-
-foreach (glob($sourceDrivers . '/*.js') as $driverFile) {
-    copyOne($driverFile, $targetDrivers . '/' . basename($driverFile));
-}
-
-echo CliLog::warning(
-    'Reminder: jQuery, the admin theme (assets/tpl/), SweetAlert2 and Icomoon icons ' .
-    'referenced by resources/engeen_templates/ are third-party and were NOT published — ' .
-    'supply them yourself or trim the templates that reference them.'
-) . PHP_EOL;
+$say('info', "{$published} file(s) published. jQuery, the admin theme, SweetAlert2 and Icomoon are third-party: supply them yourself or trim the templates that need them.");
+exit(0);

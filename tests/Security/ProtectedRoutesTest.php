@@ -63,6 +63,6 @@ final class ProtectedRoutesTest extends ServerTestCase
 
         $this->assertSame(200, $r->status);
         $this->assertStringContainsString('engeen.js', $r->body);
-        $this->assertStringContainsString('Engeen.request.get', $r->body);
+        $this->assertStringContainsString('X-Requested-With', $r->body);
     }
 }
