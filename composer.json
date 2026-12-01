@@ -3,7 +3,7 @@
     "description": "Engeen — opinionated SPA-oriented PHP framework built on Exhaust",
     "type": "project",
     "license": "MIT",
-    "minimum-stability": "dev",
+    "minimum-stability": "stable",
     "prefer-stable": true,
     "autoload": {
         "psr-4": {
@@ -20,9 +20,16 @@
     ],
     "require": {
         "php": ">=8.4",
-        "seba1rx/exhaust": "^1.0"
+        "seba1rx/exhaust": "^1.2.1",
+        "seba1rx/sessionadmin": "^3.0.3"
     },
     "require-dev": {
         "phpunit/phpunit": "^12.1"
+    },
+    "scripts": {
+        "post-create-project-cmd": [
+            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\""
+        ],
+        "test": "phpunit --display-warnings"
     }
 }

@@ -28,7 +28,7 @@ abstract class ServerTestCase extends TestCase
         $repo = dirname(__DIR__, 2);
         self::$appRoot = getenv('TEST_APP_ROOT') ?: $repo;
 
-        $env = self::testEnvironment();
+        $env = static::serverEnvironment() + self::testEnvironment();
         self::prepareDatabase($repo, $env);
 
         self::$port = self::freePort();
@@ -143,6 +143,12 @@ abstract class ServerTestCase extends TestCase
         $id = $this->fetch('GET', '/')->sessionId();
         $this->assertNotNull($id);
         return $id;
+    }
+
+    /** Extra environment of the server of a test class (e.g. HTTPS=on). @return array<string, string> */
+    protected static function serverEnvironment(): array
+    {
+        return [];
     }
 
     /** @return array<string, string> */

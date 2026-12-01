@@ -1,6 +1,11 @@
 <?php
 
 // Router script for `php -S`: serves existing static files, everything else goes to the front controller.
+// simulates a TLS-terminating front (sessionadmin looks at $_SERVER['HTTPS'])
+if (getenv('TEST_HTTPS')) {
+    $_SERVER['HTTPS'] = 'on';
+}
+
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $file = $_SERVER['DOCUMENT_ROOT'] . $path;
 

@@ -44,10 +44,26 @@ $isCLI = PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg';
 
 include APP_ROOT . '/config/eloquent.php';
 
+date_default_timezone_set(env("APP_TIMEZONE", "America/Santiago"));
+
+// Report the errors answered by App::run() to your tracker (they no longer reach
+// set_exception_handler):
+//   \Exhaust\Exceptions\ErrorResponder::reportUsing(fn (\Throwable $e, \Exhaust\Request\Request $r) => \Sentry\captureException($e));
+
 if ($isCLI) {
-    echo \Exhaust\Logging\CliLog::info("Bootstrapping from CLI — skipping session and template engine");
+    // quiet by default so bin/engeen output stays clean (ENGEEN_VERBOSE=1 to see it)
+    if (getenv("ENGEEN_VERBOSE")) {
+        echo \Exhaust\Logging\CliLog::info("Bootstrapping from CLI — skipping session and template engine");
+    }
 } else {
     $app->init();
+
+    // BEFORE activateSession(), via ini_set: sessionadmin/exhaust send the one session
+    // cookie and take these parameters from PHP. Do not call setcookie()/header() for it.
+    ini_set("session.use_strict_mode", "1");
+    ini_set("session.use_only_cookies", "1");
+    ini_set("session.cookie_samesite", "Lax");
+    // ini_set("session.cookie_secure", "1"); // sessionadmin sets Secure by itself under HTTPS
 
     $engineSessionAdmin = new \Exhaust\Session\ExhaustSessionAdmin([
         'sessionLifetime' => $app->conf->session->sessionLifetime,

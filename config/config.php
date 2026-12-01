@@ -29,9 +29,24 @@ return [
     "exception" => [
         "show_detail" => false,
         "show_trace" => true,
+        // Error dialog of async requests. Placeholders: {status}, {reason}, {message}.
+        // text null = the message, or a generic text for hidden server errors.
+        "dialog" => [
+            "title" => "{reason}",
+            "text" => null,
+        ],
+    ],
+    "routing" => [
+        // null follows debug.backend. Run `php bin/engeen route:check` in CI.
+        "check_ambiguity" => null,
+        // Invokable controller for async requests to unknown paths (answered with 404).
+        "not_found_controller" => App\Controllers\NotFound::class,
     ],
     "session" => [
         'sessionLifetime' => 1800,
+        // Mode of routes that do not set one: 'write' or 'readonly'. Keep 'write'
+        // unless every route is audited; never readonly on login, logout or password change.
+        'default_mode' => 'write',
     ],
     "request" => [
         /**
@@ -41,6 +56,12 @@ return [
         "ignore" => [
             "assets"
         ],
+        // 1.0 compatibility (JSON null -> ''), removed in exhaust 2.0. Leave false.
+        "legacy_null_as_empty_string" => false,
+    ],
+    "maintenance" => [
+        // seconds for Retry-After on the maintenance/construction 503, null to omit
+        "retry_after" => null,
     ],
     "access" => [
         "validate_remote_request_address" => false,
@@ -115,5 +136,13 @@ return [
         // "MY_STRING_CONSTANT" => "some value",
         // "MY_BOOL_CONSTANT" => TRUE,
         // "MY_INT_CONSTANT" => 123,
-    ]
+    ],
+    // API-only mode: no template engine, every route behaves like ->api()
+    "headless" => false,
+    // Built-in liveness (/health) and readiness (/ready) endpoints
+    "health" => [
+        "enabled" => true,
+        "live_path" => "/health",
+        "ready_path" => "/ready",
+    ],
 ];
