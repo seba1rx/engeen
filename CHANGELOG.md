@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (proposed)
+## 1.1.0 (2026-12-01)
 
 Moves the skeleton to `seba1rx/exhaust` 1.2.1 and `seba1rx/sessionadmin` 3.0.3 and fixes security flaws of 1.0.x. **Apps created from 1.0.x keep their own copies of the files below: `composer update` does not fix them. See [UPGRADE.md](UPGRADE.md).**
 
