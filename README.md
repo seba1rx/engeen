@@ -98,8 +98,11 @@ Console checks: `php bin/engeen route:check` (CI), `route:list`, `route:cache` o
 
 ## Authentication
 
+> **The login shipped here is a demo.** It shows how the pieces fit (route, `throttle`, session creation, dialogs, logout), not a login policy. Credential rules (user store, password policy, MFA, lockout, SSO...) differ in every real app: **implementers are expected to write their own login logic** — typically `App\Models\User::checkCredentials()` and/or `Authenticate::verifyCredentials()`. Keep the contract the rest of the skeleton relies on (below) when you replace it.
+
 - `POST /login` (`Authenticate::verifyCredentials`): reads `userEmail`/`userPassword` from **`rawBody()`** (Exhaust casts the payload: `"123456"` becomes int, `"TRUE"` bool, `"1.50"` float, which would alter a password), requires string values, answers the same dialog for every failure, verifies a dummy hash for unknown emails, and catches `SessionAdminException`/`SessionReopenException` from `createUserSession()` (it calls `terminate()` and answers a dialog, not a 500).
 - `POST /logout` calls `sessionManager->terminate()`. It is POST (a GET can be forged cross-site); `GET /logout` answers 405.
+- **Contract to keep when replacing the demo:** success means calling `app()->sessionManager->createUserSession($userId)` (catching `SessionAdminException`/`SessionReopenException`), failure answers one generic message, secrets are read unaltered (`RawInput`), and `POST /login` stays throttled.
 - `App\Support\AuthSession::isAuthenticated()` / `userId()` are the only readers of the session keys (`$_SESSION['sessionadmin']['isUser'|'id_user']`).
 - **Brute force:** `throttle:5,60` on `POST /login` (`LOGIN_THROTTLE_ATTEMPTS`), per client IP, counters in `storage/cache`. Behind a reverse proxy `REMOTE_ADDR` is the proxy: every user shares one bucket. Restore the real IP in the web server (`mod_remoteip`, nginx `realip`), do not trust `X-Forwarded-For` in the app. Several app servers need a shared cache store.
 - **Session cookie:** one cookie, `HttpOnly`, `SameSite=Lax`, and `Secure` when `$_SERVER['HTTPS']` is set. Behind TLS termination make the web server set `HTTPS=on`. Do not call `setcookie()` for it.

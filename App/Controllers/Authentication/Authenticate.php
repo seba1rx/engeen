@@ -12,6 +12,12 @@ use Exhaust\Response\Commands;
 use Seba1rx\SessionAdmin\Exceptions\SessionAdminException;
 use Exhaust\Session\SessionReopenException;
 
+/**
+ * DEMO login. It shows how the pieces fit (route, throttle, session creation,
+ * dialogs); the credential logic is expected to be replaced by the implementer.
+ * Keep: createUserSession() in try/catch, one generic failure message, secrets
+ * read unaltered through RawInput.
+ */
 final class Authenticate extends Controller
 {
     private const WRONG_CREDENTIALS = 'Wrong credentials';

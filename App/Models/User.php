@@ -54,6 +54,12 @@ class User extends Model
     }
 
     /**
+     * DEMO IMPLEMENTATION: it exists to show the integration with the skeleton.
+     * Real apps are expected to replace it with their own credential logic
+     * (user store, password policy, MFA...). Keep the contract: return
+     * ['is_ok' => true, 'data' => row with 'id'] on success and
+     * ['is_ok' => true, 'data' => false] on wrong credentials.
+     *
      * Looks up the user by email and verifies the given plaintext password
      * against the stored hash with password_verify(). The password is never
      * compared in SQL and the hash is stripped from the returned row.

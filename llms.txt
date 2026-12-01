@@ -68,6 +68,8 @@ Link to it with `Engeen.request.get({url: '/reports'})`. A browser reload on `/r
 `App\Support\RawInput::string(app()->request, 'field')` — Exhaust casts the payload (`"123456"` → int, `"TRUE"` → bool, `"1.50"` → float); never use the cast payload for passwords or tokens.
 
 ### 5. Login / logout flow
+The shipped login is a DEMO: the implementer is expected to replace the credential logic (`User::checkCredentials()` / `Authenticate::verifyCredentials()`) with their own. Do not treat the demo's user table or rules as a requirement. Keep this contract when rewriting it: success = `createUserSession($id)` inside try/catch, one generic failure message, unaltered secrets via `RawInput`, throttle on the route.
+
 `POST /login` → `Authenticate::verifyCredentials`: requires string email+password, one answer for every failure, dummy-hash check for unknown emails, `createUserSession()` wrapped in try/catch (`SessionAdminException`, `SessionReopenException` → `terminate()` + dialog). `POST /logout` → `sessionManager->terminate()`. Never make logout a GET. Never mark login/logout/password change `readOnlySession()`.
 
 ### 6. Talk back to the frontend
