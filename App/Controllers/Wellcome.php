@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Models\User;
-use Exhaust\Logging\Logger;
+use App\Support\AuthSession;
+use Exhaust\Exceptions\UnauthorizedHttpException;
+use Exhaust\Logging\Log;
 use Exhaust\Response\Commands;
 
 class Wellcome extends Controller
@@ -35,9 +37,17 @@ class Wellcome extends Controller
         return Commands::all();
     }
 
+    /**
+     * Ends the session (POST /logout). The session manager buries the id and
+     * starts a new guest one, so no earlier cookie authenticates again.
+     */
     public function logout(): array
     {
-        app()->terminate_session = true;
+        try {
+            app()->sessionManager->terminate();
+        } catch (\Throwable $e) {
+            Log::error('Logout: terminate() failed: ' . $e->getMessage());
+        }
 
         $dialog = Commands::dialogBuilder(
             icon: 'info',
@@ -54,7 +64,8 @@ class Wellcome extends Controller
 
     public function showStartPage(): array
     {
-        $user = User::where('id', '=', $_SESSION['user_id'])->get()->first();
+        $user = User::find(AuthSession::userId())
+            ?? throw new UnauthorizedHttpException(null, 'Authentication required');
         $user->person = $user->person();
         $user->activeProfile = $user->activeProfile();
 

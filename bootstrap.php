@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
-define('APP_ROOT', realpath(__DIR__));
+defined('APP_ROOT') || define('APP_ROOT', realpath(__DIR__));
 
 require_once APP_ROOT . '/vendor/autoload.php';
+
+// .env (and the process environment): fails early listing what is missing
+\Exhaust\Config\Env::load(APP_ROOT, required: ['DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD']);
 
 include APP_ROOT . '/vendor/seba1rx/exhaust/src/Exceptions/handler.php';
 
@@ -31,6 +34,8 @@ function conf(): object
 {
     return app()->conf;
 }
+
+\Exhaust\Http\Pipeline::alias('auth', \App\Middlewares\RequireAuth::class);
 
 $app = app();
 $app->loadConfiguration($conf);

@@ -4,29 +4,12 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+/**
+ * Base class of the app controllers.
+ *
+ * Access control does NOT live here: use route middlewares
+ * (`->middleware('auth')`, see App\Middlewares\RequireAuth).
+ */
 class Controller
 {
-
-    /**
-     * Determines whether the routing system may invoke the action after middleware evaluation.
-     */
-    public bool $procedeToAction = true;
-
-    public function __construct(array $middlewares)
-    {
-        $this->invokeBeforeMiddlewares($middlewares, app()->request->payload);
-    }
-
-    public function invokeBeforeMiddlewares(array $middlewares, \stdClass $payload = new \stdClass): void
-    {
-        foreach ($middlewares as $className) {
-            $fullClassName = "\App\Middlewares\\" . $className;
-            $middleware = new $fullClassName();
-            $middleware($payload);
-        }
-
-        if (app()->terminate_session) {
-            if (!isset(app()->response)) app()->response = new \stdClass;
-        }
-    }
 }

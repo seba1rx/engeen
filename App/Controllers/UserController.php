@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Models\User;
+use App\Support\AuthSession;
+use Exhaust\Exceptions\UnauthorizedHttpException;
 use Exhaust\Response\Commands;
 
 class UserController extends Controller
@@ -55,7 +57,8 @@ class UserController extends Controller
 
     public function showUserProfile(): array
     {
-        $user = User::where('id', '=', $_SESSION['user_id'])->get()->first();
+        $user = User::find(AuthSession::userId())
+            ?? throw new UnauthorizedHttpException(null, 'Authentication required');
         $user->person = $user->person();
         $user->activeProfile = $user->activeProfile();
         $user->profiles = $user->profiles();

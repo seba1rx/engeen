@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class User extends Model
 {
+    /** bcrypt (cost 12) of a throwaway string: equalises timing for unknown emails */
+    private const DUMMY_HASH = '$2y$12$j6Uc.pb9Yl3y5Rmr3CJaP.jTu0ER4hzDrEj04UECgQKfr7nJqDk/.';
+
     private static $null_val = null;
 
     protected $table = "users";
@@ -75,8 +78,15 @@ class User extends Model
         ";
         $result = $conn->rawQuery($query, 'select_one', ['email' => $email]);
 
-        if (!$result['is_ok'] || $result['data'] === false || $result['data'] === null) {
-            return ['is_ok' => $result['is_ok'], 'data' => false];
+        if (!$result['is_ok']) {
+            return ['is_ok' => false, 'data' => false];
+        }
+
+        if ($result['data'] === false || $result['data'] === null) {
+            // unknown email: verify against a dummy hash so the response time
+            // does not tell whether the account exists
+            password_verify($password, self::DUMMY_HASH);
+            return ['is_ok' => true, 'data' => false];
         }
 
         if (!password_verify($password, $result['data']['password'])) {

@@ -9,3 +9,7 @@ storage/templates_cache/*
 !storage/templates_cache/.gitkeep
 .phpunit.result.cache
 composer.lock
+
+.env
+storage/cache/*
+!storage/cache/.gitkeep

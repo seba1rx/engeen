@@ -1,11 +1,22 @@
 <?php
+$dbconf = [
+    "driver" => "mysql",
+    "database" => env("DB_DATABASE"),
+    "charset" => "utf8mb4",
+    "collation" => env("DB_COLLATION", "utf8mb4_0900_ai_ci"),
+    "port" => env("DB_PORT", "3306"),
+    "host" => env("DB_HOST", "127.0.0.1"),
+    "user" => env("DB_USERNAME"),
+    "password" => env("DB_PASSWORD"),
+];
+
 return [
     "debug" => [
         /**
          * Enables console.log output of request/response data in the frontend JS client.
          * @see public/assets/js/engeen.js
          */
-        "frontend" => true,
+        "frontend" => false,
         /**
          * Includes backend execution metadata in the response object.
          */
@@ -13,10 +24,10 @@ return [
         /**
          * Appends executed DB queries to the response when enabled.
          */
-        "database" => true,
+        "database" => false,
     ],
     "exception" => [
-        "show_detail" => true,
+        "show_detail" => false,
         "show_trace" => true,
     ],
     "session" => [
@@ -70,30 +81,11 @@ return [
         ],
     ],
     "DB" => [
-        "use" => "development",
+        // credentials come from .env / the environment, never from this file
+        "use" => \Exhaust\Config\Env::isProduction() ? "production" : "development",
         "environment" => [
-            "development" => [
-                "driver" => "mysql",
-                "database" => "engeen",
-                "charset" => "utf8mb4",
-                "collation" => "utf8mb4_0900_ai_ci",
-                "port" => "3306",
-                "host" => "host.docker.internal",
-                "user" => "root",
-                "password" => "password",
-                "root_password" => "password",
-            ],
-            "production" => [
-                "driver" => "mysql",
-                "database" => "engeen",
-                "charset" => "utf8mb4",
-                "collation" => "utf8mb4_0900_ai_ci",
-                "port" => "3306",
-                "host" => "mysql",
-                "user" => "root",
-                "password" => "password",
-                "root_password" => "password",
-            ],
+            "development" => $dbconf,
+            "production" => $dbconf,
         ],
     ],
     "mailing" => [
@@ -103,7 +95,7 @@ return [
             "default" => [
                 "account" => "demo@example.com",
                 "alias" => "Engeen App",
-                "password" => "",
+                "password" => env("MAIL_PASSWORD", ""),
             ],
         ],
     ],

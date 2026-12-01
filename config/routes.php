@@ -1,17 +1,14 @@
 <?php
 
 /**
- * Route definition:
+ * Route definition. Use the short aliases get/post/put/patch/delete.
  *
- * Use the Route class to add routes.
+ * Route parameters are wrapped in curly braces: "resource/{id}/action".
+ * Access control is done with route middlewares, which short-circuit:
  *
- * $routes = new Route();
- * $routes
- *  ->registerGetRoute('/', [App\Controllers\Wellcome::class, 'showLandingPage'])
- *  ->name('base')
- *  ->middlewares(['Authentication']);
+ *   $routes->get('/start', [Controller::class, 'action'])->middleware('auth');
  *
- * Route parameters must be wrapped in curly braces: "resource/{id}/action"
+ * `auth` is registered in bootstrap.php (App\Middlewares\RequireAuth).
  *
  * Recommended REST conventions:
  *
@@ -31,38 +28,47 @@ use Exhaust\Routing\Route;
 $routes = new Route();
 
 $routes
-    ->registerGetRoute('/', [App\Controllers\Wellcome::class, 'showLandingPage'])
+    ->get('/', [App\Controllers\Wellcome::class, 'showLandingPage'])
     ->name('base');
 
 $routes
-    ->registerGetRoute('/documentation', [\Exhaust\Controllers\Manager::class, 'showDocumentation'])
+    ->get('/documentation', [\Exhaust\Controllers\Manager::class, 'showDocumentation'])
     ->name('doc');
 
 $routes
-    ->registerGetRoute('/login', [App\Controllers\Wellcome::class, 'showLogin'])
+    ->get('/login', [App\Controllers\Wellcome::class, 'showLogin'])
     ->name('show_login');
 
+// Brute force: LOGIN_THROTTLE_ATTEMPTS (default 5) per minute per client IP;
+// the counters are files in storage/cache (shared by all PHP workers of the host).
+// Behind a reverse proxy / load balancer REMOTE_ADDR is the proxy's address, so
+// every user would share ONE bucket: make the web server restore the real IP
+// (Apache mod_remoteip, nginx realip_module with set_real_ip_from <proxy>)
+// instead of trusting X-Forwarded-For here, which a client can forge to dodge it.
+// With several app servers, give throttle a shared store (Redis/DB CacheBlueprint).
 $routes
-    ->registerGetRoute('/logout', [App\Controllers\Wellcome::class, 'logout'])
+    ->post('/login', [App\Controllers\Authentication\Authenticate::class, 'verifyCredentials'])
+    ->name('attempt_login')
+    ->middleware(['throttle:' . (int) env('LOGIN_THROTTLE_ATTEMPTS', 5) . ',60']);
+
+// POST, not GET: a GET logout can be triggered cross-site (CSRF).
+$routes
+    ->post('/logout', [App\Controllers\Wellcome::class, 'logout'])
     ->name('logout');
 
 $routes
-    ->registerGetRoute('/start', [App\Controllers\Wellcome::class, 'showStartPage'])
+    ->get('/start', [App\Controllers\Wellcome::class, 'showStartPage'])
     ->name('start')
-    ->middlewares(['Authentication']);
+    ->middleware('auth');
 
 $routes
-    ->registerGetRoute('/profile', [App\Controllers\UserController::class, 'showUserProfile'])
+    ->get('/profile', [App\Controllers\UserController::class, 'showUserProfile'])
     ->name('profile')
-    ->middlewares(['XHRAuthentication']);
+    ->middleware('auth');
 
 $routes
-    ->registerGetRoute('/users/{id}/edit', [App\Controllers\UserController::class, 'edit'])
+    ->get('/users/{id}/edit', [App\Controllers\UserController::class, 'edit'])
     ->name('user.edit')
-    ->middlewares(['Authentication']);
-
-$routes
-    ->registerPostRoute('/login', [App\Controllers\Authentication\Authenticate::class, 'verifyCredentials'])
-    ->name('attempt_login');
+    ->middleware('auth');
 
 return $routes->all();
