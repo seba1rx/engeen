@@ -34,6 +34,6 @@
 ## 4. Console, migrations, tests
 
 - [ ] Copy `bin/engeen` and `config/console.php`; if your app uses `App/` (capital) disable `make:controller|model|job|command|middleware` (pending in exhaust). `route:check` in CI, `route:cache` on deploy.
-- [ ] Migrations: move `Database/Migration.php::up()` to `database/migrations/*.php` and run `php bin/engeen migrate`. Do not run `bin/migrate.php` (it drops tables; the new one refuses production).
+- [ ] Migrations: move `Database/Migration.php::up()` to `database/migrations/*.php`, run `php bin/engeen migrate`, and delete `bin/migrate.php` and `Database/Migration.php` (they dropped every table on each run).
 - [ ] Docker: `Dockerfile` and `docker/`; `chown www-data storage`, never `chmod 777`.
 - [ ] Tests: copy `tests/Support` and `tests/Security`; use a database named `engeen_test` (they DROP its tables).

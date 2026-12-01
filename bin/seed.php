@@ -91,7 +91,7 @@ try {
     echo CliLog::success("Seeding finished — {$n_rows} rows inserted") . PHP_EOL;
 } catch (\Exception $e) {
     if (str_contains($e->getMessage(), 'Unknown database')) {
-        echo CliLog::error("Database does not exist. Run migrate.php first.") . PHP_EOL;
+        echo CliLog::error("Database does not exist. Run `php bin/engeen migrate` first.") . PHP_EOL;
     } else {
         echo CliLog::error($e->getMessage()) . PHP_EOL;
     }

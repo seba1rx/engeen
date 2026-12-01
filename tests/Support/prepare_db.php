@@ -6,7 +6,7 @@ declare(strict_types=1);
  * Rebuilds the schema of the TEST database and inserts the test users.
  * Run as a subprocess by ServerTestCase with the test environment.
  *
- * It DROPS the tables (Migration::down()), so it refuses to run on anything
+ * It DROPS the tables (dropAllTables()), so it refuses to run on anything
  * that is not literally named engeen_test.
  */
 
@@ -18,10 +18,13 @@ if ($database !== 'engeen_test') {
     exit(2);
 }
 
-ob_start();
-\Database\Migration::down();
-\Database\Migration::up();
-ob_end_clean();
+// start from an empty database, then the same migrations an app runs
+\Illuminate\Database\Capsule\Manager::schema()->dropAllTables();
+exec(escapeshellarg(PHP_BINARY) . " " . escapeshellarg(APP_ROOT . "/bin/engeen") . " migrate 2>&1", $out, $code);
+if ($code !== 0) {
+    fwrite(STDERR, "migrate failed: " . implode("\n", $out) . "\n");
+    exit(3);
+}
 
 $users = [
     'alice@engeen.test' => 'correct horse',

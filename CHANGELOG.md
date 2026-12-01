@@ -29,7 +29,7 @@ Moves the skeleton to `seba1rx/exhaust` 1.2.1 and `seba1rx/sessionadmin` 3.0.3 a
 - `public/index.php`: no global `Content-Type`; `APP_ROOT = dirname(__DIR__)`. `constants.php` and `config/templating/*` use `Exhaust\Support\Paths`.
 - `NotFound` answers a 404 dialog. Routes use the `get/post` aliases.
 - The landing is a public shell that loads the requested view by `fetch` (a browser GET on a spa route never reaches its controller in exhaust).
-- `bin/migrate.php`/`seed.php` refuse production and ask for the database name. `bin/publish-assets.php` is standalone and never aborts.
+- `bin/seed.php` refuses production and asks for the database name. `bin/publish-assets.php` is standalone and never aborts.
 - `public/assets/js` republished from exhaust 1.2.1.
 - `make:controller|model|job|command|middleware` disabled (pending in exhaust: they write to `app/`).
 - README and llms.txt rewritten.
@@ -37,6 +37,7 @@ Moves the skeleton to `seba1rx/exhaust` 1.2.1 and `seba1rx/sessionadmin` 3.0.3 a
 ### Removed
 
 - `App\Middlewares\Authentication`, `XHRAuthentication`; the middleware loop in `Controller::__construct`; `GET /logout`.
+- `bin/migrate.php` and `Database/Migration.php` (dropped every table on each run): use `php bin/engeen migrate`.
 
 ### Known issues (exhaust 1.2.1)
 

@@ -35,11 +35,10 @@ App/
 bin/
   engeen            # console: migrate, route:*, make:migration, queue:*, schedule:*
   publish-assets.php# copies engeen.js + dialog drivers from vendor to public/assets/js
-  migrate.php, seed.php  # LEGACY and destructive (guarded, see "Migrations")
+  seed.php          # legacy seeder (guarded: refuses production)
 config/
   config.php  routes.php  console.php  constants.php  eloquent.php  templating/
 database/migrations/ # Exhaust migrations
-Database/Migration.php # legacy drop+create used by bin/migrate.php
 docker/ + Dockerfile # reference image, see docker/README.md
 public/             # document root: index.php, assets/
 resources/
@@ -131,7 +130,7 @@ php bin/engeen tenancy:audit --path=App/Models
 
 `make:controller|model|job|command|middleware` are **disabled** in `config/console.php`: they write to `app/` and this skeleton uses `App/` (pending in Exhaust).
 
-`bin/migrate.php` and `bin/seed.php` are legacy: `migrate.php` DROPS every table. They refuse `APP_ENV=production` (or unset), name the database, and need you to type its name in a terminal.
+`bin/seed.php` is legacy (the destructive `bin/migrate.php` was removed). It refuses `APP_ENV=production` (or unset), name the database, and need you to type its name in a terminal.
 
 ---
 

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Safety net of the legacy destructive scripts (bin/migrate.php, bin/seed.php).
+ * Safety net of the legacy seeder (bin/seed.php).
  * Prefer `php bin/engeen migrate`, which is additive and tracked.
  *
  * - refuses to run in production (APP_ENV missing counts as production);

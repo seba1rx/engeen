@@ -30,7 +30,7 @@ App/Controllers/   Controller.php (empty base) · Wellcome.php (landing, login v
 App/Middlewares/   RequireAuth.php (route middleware, alias "auth")
 App/Models/        Eloquent: User (checkCredentials), Person, Gender, UserProfile, UsersUserProfile
 App/Support/       AuthSession (ONLY reader of session auth state), RawInput (unaltered body fields)
-bin/engeen         console · bin/publish-assets.php · bin/migrate.php, seed.php (legacy, destructive, guarded)
+bin/engeen         console · bin/publish-assets.php · bin/seed.php (legacy, guarded)
 config/            config.php routes.php console.php constants.php eloquent.php templating/
 database/migrations/  Exhaust migrations (additive)
 resources/         templates/ (app views) · engeen_templates/ (framework views) · html_curtains/ (404 4xx 500 maintainance construction)
@@ -97,7 +97,7 @@ See the commented example at the end of `config/routes.php` (`'type' => 'api'`, 
 php bin/engeen list | migrate | migrate:status | make:migration | route:list | route:check | route:cache | queue:work | schedule:run
 php bin/publish-assets.php     # after composer update; tests/AssetsTest.php fails when public/assets/js drifts
 ```
-`bin/migrate.php` DROPS tables: refuses production, needs the database name typed in a tty. Never run it (or `seed.php`) against a database that is not disposable. The bootstrap prints nothing in CLI unless `ENGEEN_VERBOSE=1`.
+`bin/seed.php` refuses production and needs the database name typed in a tty. Schema: only `php bin/engeen migrate` (the destructive `bin/migrate.php` was removed). The bootstrap prints nothing in CLI unless `ENGEEN_VERBOSE=1`.
 
 ---
 

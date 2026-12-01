@@ -7,7 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 
 /**
  * Core tables of the skeleton. Run with `php bin/engeen migrate` (additive and
- * tracked: it never drops anything that already ran, unlike bin/migrate.php).
+ * tracked: it never drops anything that already ran,).
  */
 return new class extends Migration {
     public function up(): void
