@@ -71,4 +71,20 @@ $routes
     ->name('user.edit')
     ->middleware('auth');
 
+/*
+ * Example: a JSON API group (always reaches the controller, no X-Requested-With needed,
+ * errors answer {error, code, request_id}). Uncomment and adapt:
+ *
+ * $routes->group([
+ *     'prefix' => 'api/v1',
+ *     'type' => 'api',
+ *     'middleware' => ['throttle:60,60', 'auth'],   // auth answers 401 JSON to guests
+ *     'session' => 'readonly',                       // only for routes that never write $_SESSION
+ * ], function (Route $r) {
+ *     $r->get('/me', [App\Controllers\Api\MeController::class, 'show'])->name('api.me');
+ * });
+ *
+ * readOnlySession(): never on login, logout or a password change (they must write the session).
+ */
+
 return $routes->all();

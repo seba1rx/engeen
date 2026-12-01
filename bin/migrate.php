@@ -10,6 +10,9 @@ use Exhaust\Logging\CliLog;
 error_reporting(-1);
 ini_set('display_errors', '1');
 
+require_once __DIR__ . "/guard.php";
+guardDestructiveScript("bin/migrate.php", destructive: true);
+
 try {
     $use = app()->conf->DB->use;
     $exists = Migration::checkDB(app()->conf->DB->environment->{$use}->database);

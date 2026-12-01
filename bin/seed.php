@@ -9,6 +9,9 @@ use Exhaust\Logging\CliLog;
 error_reporting(-1);
 ini_set('display_errors', '1');
 
+require_once __DIR__ . "/guard.php";
+guardDestructiveScript("bin/seed.php", destructive: false);
+
 echo CliLog::warning("Check 'bin/seed.php' to review what data will be inserted");
 
 $n_rows = 0;
