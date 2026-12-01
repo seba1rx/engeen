@@ -1,0 +1,8 @@
+.git
+.env
+vendor
+storage/logs/*
+storage/cache/*
+storage/templates_compile/*
+storage/templates_cache/*
+tests
