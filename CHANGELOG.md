@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.2.0 (unreleased)
+
+Adopts `seba1rx/exhaust` 1.3. Apps created from 1.1.0 keep their own copies of the files below: see [UPGRADE.md](UPGRADE.md), section "1.1 → 1.2".
+
+### Security
+
+- Login (still a DEMO, see README): passwords through `Exhaust\Security\Password` (refuses > 72 bytes instead of letting bcrypt truncate them; outdated hashes are upgraded at login), read with `Request::rawString()`, and brute force limited by `LoginThrottle` per email + IP (5 in 15 min) and per IP (50), counted before the password check. Replaces `throttle:5,60` on the route.
+- Credential version: `users.credential_version` (new migration) and the `credentials` middleware end the sessions opened before a password change (`User::changePassword()`).
+- CSRF: `{{ csrf_meta() }}` in the shell, login and starter; the `csrf` middleware on the authenticated area and on `POST /logout` (419 without the token). `request.csrf` stays off: see Known issues.
+- `no_store` on the authenticated area; `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` on every answer (`app()->onResponse()`).
+- `request.trusted_proxies` (`TRUSTED_PROXIES`): the client IP of throttles and logs comes from `X-Forwarded-For` only behind your proxies.
+
+### Changed
+
+- `composer.json`: `seba1rx/exhaust ^1.3`.
+- Authenticated routes are one group: `['middleware' => ['auth', 'credentials', 'csrf'], 'no_store' => true]`.
+- Errors: `ErrorResponder::convertPhpErrors()` (warnings become exceptions), `withContext()` (user id on every error line), `addReporter()` example. `public/index.php` keeps an exception handler only while booting.
+- `config/eloquent.php` registers an event dispatcher: model events and observers fire now.
+- `make:controller|model|job|command|middleware` are enabled again (exhaust 1.3 writes into `App/`); `tenancy:audit` needs no `--path`.
+- `public/assets/js` republished from exhaust 1.3 (CSRF header, redacted debug output).
+- README and `llms.txt`: recipe for a `->raw()` route that answers its own HTML (a browser GET never reaches an `spa` controller), CSRF, credential version, login contract.
+
+### Removed
+
+- `App\Support\RawInput`: use `Request::rawString()` / `input()`.
+
+### Known issues (exhaust 1.3.0 / sessionadmin 3.0.3)
+
+- sessionadmin empties a guest's `$_SESSION` on every request, so a guest never keeps a CSRF token: with `request.csrf => true` `POST /login` always answers 419. The global check stays off; the login is not reachable cross-site anyway (spa routes need `X-Requested-With`).
+- `maintenanceResponse()`/`constructionResponse()` still fail with Twig (absolute template path).
+
+
 ## 1.1.0 (2026-12-01)
 
 Moves the skeleton to `seba1rx/exhaust` 1.2.1 and `seba1rx/sessionadmin` 3.0.3 and fixes security flaws of 1.0.x. **Apps created from 1.0.x keep their own copies of the files below: `composer update` does not fix them. See [UPGRADE.md](UPGRADE.md).**

@@ -12,16 +12,7 @@ return [
      * Example for an app that manages its schema with another tool:
      *   'disable' => ['migrate', 'migrate:*', 'make:migration', 'db:seed', 'tenancy:audit'],
      */
-    // make:controller/model/job/command/middleware write to app/ (lowercase) but this
-    // skeleton uses App/ (PSR-4 on Linux is case-sensitive): disabled until exhaust
-    // makes the path configurable. make:migration works.
-    'disable' => [
-        'make:controller',
-        'make:model',
-        'make:job',
-        'make:command',
-        'make:middleware',
-    ],
+    'disable' => [],
 
     /**
      * Command classes (extending Exhaust\Console\Command) added to the built-in ones.

@@ -49,6 +49,16 @@ return [
         'default_mode' => 'write',
     ],
     "request" => [
+        // Global CSRF check of every non-GET SPA request (419 on mismatch). OFF here:
+        // sessionadmin 3.0.3 empties a guest's $_SESSION on every request, so a guest
+        // never keeps a token and POST /login would always get 419. The `csrf`
+        // middleware protects the authenticated routes instead (see routes.php).
+        // Turn it on when exhaust/sessionadmin keep the token for guests.
+        "csrf" => false,
+        // Your reverse proxies / load balancers (IPs or CIDR). Only behind them is
+        // X-Forwarded-For trusted to find the client IP (throttles, logs).
+        // Example: env("TRUSTED_PROXIES") as "10.0.0.0/8,172.16.0.0/12".
+        "trusted_proxies" => array_values(array_filter(array_map("trim", explode(",", (string) env("TRUSTED_PROXIES", ""))))),
         /**
          * Paths the app ignores so the web server handles them directly
          * (e.g. static assets like js, css, images).

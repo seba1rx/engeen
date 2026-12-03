@@ -131,16 +131,21 @@ final class AuthenticationTest extends ServerTestCase
         $this->assertSame(200, $this->fetch('GET', '/profile', session: $session)->status, 'a GET must not end the session');
     }
 
-    public function test_login_is_throttled(): void
+    public function test_login_is_throttled_per_email_before_the_password_check(): void
     {
         for ($i = 0; $i < 5; $i++) {
             $this->assertSame(401, $this->fetch('POST', '/login', ['userEmail' => 'alice@engeen.test', 'userPassword' => 'bad' . $i])->status);
         }
 
+        // blocked: not even the right password is checked
         $blocked = $this->fetch('POST', '/login', ['userEmail' => 'alice@engeen.test', 'userPassword' => 'correct horse']);
 
         $this->assertSame(429, $blocked->status);
         $this->assertNotEmpty($blocked->header('Retry-After'));
         $this->assertStringNotContainsString('Logged in', $blocked->body);
+        $this->assertNotSame(200, $this->fetch('GET', '/profile', session: $blocked->sessionId())->status);
+
+        // another account from the same IP is not blocked by alice's failures
+        $this->login('num@engeen.test', '123456');
     }
 }

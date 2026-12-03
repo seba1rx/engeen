@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Exhaust\DB\DBConnection\DatabaseHandler;
+use Exhaust\Security\Password;
 use Illuminate\Database\Eloquent\Model;
 
 class User extends Model
@@ -58,11 +59,13 @@ class User extends Model
      * Real apps are expected to replace it with their own credential logic
      * (user store, password policy, MFA...). Keep the contract: return
      * ['is_ok' => true, 'data' => row with 'id'] on success and
-     * ['is_ok' => true, 'data' => false] on wrong credentials.
+     * ['is_ok' => true, 'data' => false] on wrong credentials. The row must carry
+     * 'credential_version' (see CredentialVersion in Authenticate).
      *
-     * Looks up the user by email and verifies the given plaintext password
-     * against the stored hash with password_verify(). The password is never
-     * compared in SQL and the hash is stripped from the returned row.
+     * Looks up the user by email and verifies the given plaintext password with
+     * Exhaust\Security\Password (it refuses passwords over 72 bytes instead of
+     * letting bcrypt truncate them). The password is never compared in SQL, the
+     * hash is stripped from the returned row, and an outdated hash is upgraded.
      *
      * @param string $email
      * @param string $password - plaintext, as submitted by the login form
@@ -76,6 +79,7 @@ class User extends Model
                 u.id,
                 u.email,
                 u.password,
+                u.credential_version,
                 u.person_id,
                 p.name AS 'person_name'
             FROM users u
@@ -91,16 +95,47 @@ class User extends Model
         if ($result['data'] === false || $result['data'] === null) {
             // unknown email: verify against a dummy hash so the response time
             // does not tell whether the account exists
-            password_verify($password, self::DUMMY_HASH);
+            Password::verify($password, self::DUMMY_HASH);
             return ['is_ok' => true, 'data' => false];
         }
 
-        if (!password_verify($password, $result['data']['password'])) {
+        if (!Password::verify($password, $result['data']['password'])) {
             return ['is_ok' => true, 'data' => false];
+        }
+
+        if (Password::needsRehash($result['data']['password'])) {
+            self::query()->whereKey($result['data']['id'])->update(['password' => Password::hash($password)]);
         }
 
         unset($result['data']['password']);
         return $result;
+    }
+
+    /**
+     * The user's credential version now (null when the user no longer exists).
+     */
+    public static function currentCredentialVersion(int $id): ?int
+    {
+        $version = self::query()->whereKey($id)->value('credential_version');
+
+        return $version === null ? null : (int) $version;
+    }
+
+    /**
+     * Sets a new password and bumps credential_version, which ends every other
+     * session of the user (`credentials` middleware). In the request of the user's
+     * own change, call CredentialVersion::remember($newVersion) to keep that session.
+     *
+     * @return int the new credential version
+     */
+    public static function changePassword(int $id, #[\SensitiveParameter] string $password): int
+    {
+        self::query()->whereKey($id)->update([
+            'password' => Password::hash($password),
+            'credential_version' => \Illuminate\Database\Capsule\Manager::raw('credential_version + 1'),
+        ]);
+
+        return (int) self::currentCredentialVersion($id);
     }
 
     public function getUserImageAttribute($value): string

@@ -37,7 +37,7 @@ $users = [
 foreach ($users as $email => $password) {
     \App\Models\User::insert([
         'email' => $email,
-        'password' => password_hash($password, PASSWORD_DEFAULT),
+        'password' => \Exhaust\Security\Password::hash($password),
     ]);
 }
 

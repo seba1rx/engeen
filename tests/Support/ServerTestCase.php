@@ -115,10 +115,27 @@ abstract class ServerTestCase extends TestCase
         return new Response($status, $responseHeaders, $out === false ? '' : $out);
     }
 
-    /** SPA request, as engeen.js sends it */
-    protected function fetch(string $method, string $path, array|string|null $json = null, ?string $session = null, array $headers = []): Response
+    /**
+     * SPA request, as engeen.js sends it: non-GET requests carry the session's
+     * CSRF token (read from the shell's meta tag), unless $csrf is false.
+     * Without a session it first opens a guest one, as a browser would.
+     */
+    protected function fetch(string $method, string $path, array|string|null $json = null, ?string $session = null, array $headers = [], bool $csrf = true): Response
     {
+        if ($csrf && !in_array(strtoupper($method), ['GET', 'HEAD', 'OPTIONS'], true) && !isset($headers['X-CSRF-Token'])) {
+            $session ??= $this->guestSession();
+            $headers['X-CSRF-Token'] = $this->csrfToken($session);
+        }
         return $this->request($method, $path, $headers + ['X-Requested-With' => 'fetch'], $json, $session);
+    }
+
+    /** the CSRF token of a session, read from the meta tag of the shell */
+    protected function csrfToken(string $session): string
+    {
+        $page = $this->navigate('/', $session);
+        $this->assertMatchesRegularExpression('/<meta name="csrf-token" content="([^"]+)"/', $page->body, 'the shell must print the CSRF meta tag');
+        preg_match('/<meta name="csrf-token" content="([^"]+)"/', $page->body, $m);
+        return html_entity_decode($m[1]);
     }
 
     /** browser navigation */
@@ -140,7 +157,7 @@ abstract class ServerTestCase extends TestCase
     /** a guest session id, as a browser would get it on its first visit */
     protected function guestSession(): string
     {
-        $id = $this->fetch('GET', '/')->sessionId();
+        $id = $this->navigate('/')->sessionId();
         $this->assertNotNull($id);
         return $id;
     }
@@ -163,6 +180,7 @@ abstract class ServerTestCase extends TestCase
             'DB_USERNAME' => getenv('TEST_DB_USERNAME') ?: 'root',
             'DB_PASSWORD' => getenv('TEST_DB_PASSWORD') ?: 'password',
             'LOGIN_THROTTLE_ATTEMPTS' => '5',
+            'LOGIN_THROTTLE_PER_IP' => '50',
         ] + $env;
     }
 

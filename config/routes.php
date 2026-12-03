@@ -8,7 +8,8 @@
  *
  *   $routes->get('/start', [Controller::class, 'action'])->middleware('auth');
  *
- * `auth` is registered in bootstrap.php (App\Middlewares\RequireAuth).
+ * `auth` and `credentials` are registered in bootstrap.php; `csrf` is built in
+ * (engeen.js sends the token of the csrf-token meta tag on non-GET requests).
  *
  * Recommended REST conventions:
  *
@@ -39,37 +40,30 @@ $routes
     ->get('/login', [App\Controllers\Wellcome::class, 'showLogin'])
     ->name('show_login');
 
-// Brute force: LOGIN_THROTTLE_ATTEMPTS (default 5) per minute per client IP;
-// the counters are files in storage/cache (shared by all PHP workers of the host).
-// Behind a reverse proxy / load balancer REMOTE_ADDR is the proxy's address, so
-// every user would share ONE bucket: make the web server restore the real IP
-// (Apache mod_remoteip, nginx realip_module with set_real_ip_from <proxy>)
-// instead of trusting X-Forwarded-For here, which a client can forge to dodge it.
-// With several app servers, give throttle a shared store (Redis/DB CacheBlueprint).
+// Brute force is limited inside Authenticate with Exhaust\Security\LoginThrottle
+// (per email + IP, counted before the password check). Behind a proxy set
+// request.trusted_proxies (TRUSTED_PROXIES) or every user shares the proxy's IP.
 $routes
     ->post('/login', [App\Controllers\Authentication\Authenticate::class, 'verifyCredentials'])
-    ->name('attempt_login')
-    ->middleware(['throttle:' . (int) env('LOGIN_THROTTLE_ATTEMPTS', 5) . ',60']);
+    ->name('attempt_login');
 
-// POST, not GET: a GET logout can be triggered cross-site (CSRF).
+// POST + CSRF token: a logout can not be triggered from another site.
+// POST /login carries no token (guest sessions can not keep one, see config.php
+// request.csrf); it is still not reachable cross-site: an SPA route only reaches
+// its controller with X-Requested-With, which needs a CORS preflight we never grant.
 $routes
     ->post('/logout', [App\Controllers\Wellcome::class, 'logout'])
-    ->name('logout');
+    ->name('logout')
+    ->middleware('csrf');
 
-$routes
-    ->get('/start', [App\Controllers\Wellcome::class, 'showStartPage'])
-    ->name('start')
-    ->middleware('auth');
-
-$routes
-    ->get('/profile', [App\Controllers\UserController::class, 'showUserProfile'])
-    ->name('profile')
-    ->middleware('auth');
-
-$routes
-    ->get('/users/{id}/edit', [App\Controllers\UserController::class, 'edit'])
-    ->name('user.edit')
-    ->middleware('auth');
+// Authenticated area: guests are cut (auth), sessions opened before a password
+// change are ended (credentials), non-GET requests need the session's CSRF token
+// (csrf: engeen.js sends it from the meta tag) and answers are never cached (no_store).
+$routes->group(['middleware' => ['auth', 'credentials', 'csrf'], 'no_store' => true], function (Route $r): void {
+    $r->get('/start', [App\Controllers\Wellcome::class, 'showStartPage'])->name('start');
+    $r->get('/profile', [App\Controllers\UserController::class, 'showUserProfile'])->name('profile');
+    $r->get('/users/{id}/edit', [App\Controllers\UserController::class, 'edit'])->name('user.edit');
+});
 
 /*
  * Example: a JSON API group (always reaches the controller, no X-Requested-With needed,
@@ -78,7 +72,8 @@ $routes
  * $routes->group([
  *     'prefix' => 'api/v1',
  *     'type' => 'api',
- *     'middleware' => ['throttle:60,60', 'auth'],   // auth answers 401 JSON to guests
+ *     'middleware' => ['throttle:60,60', 'auth', 'credentials'],   // 401 JSON to guests
+ *     'no_store' => true,
  *     'session' => 'readonly',                       // only for routes that never write $_SESSION
  * ], function (Route $r) {
  *     $r->get('/me', [App\Controllers\Api\MeController::class, 'show'])->name('api.me');

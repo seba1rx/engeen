@@ -20,4 +20,8 @@ $twig = new \Twig\Environment($loader, [
 ]);
 $twig->addGlobal(name: 'DEBUG_FRONTEND', value: DEBUG_FRONTEND);
 
+// {{ csrf_meta() }} prints <meta name="csrf-token">; engeen.js sends it as X-CSRF-Token.
+// A function, not a global: the token lives in the session, which starts after this file.
+$twig->addFunction(new \Twig\TwigFunction('csrf_meta', static fn (): string => \Exhaust\Security\Csrf::metaTag(), ['is_safe' => ['html']]));
+
 return $twig;

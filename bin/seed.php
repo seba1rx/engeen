@@ -57,7 +57,7 @@ try {
                 'updated_at' => '2025-03-06 14:14:02',
                 'email' => 'sebastian.basilio.a@gmail.com',
                 // plaintext is 'engeen' — hashed because User::checkCredentials() uses password_verify()
-                'password' => password_hash('engeen', PASSWORD_DEFAULT),
+                'password' => \Exhaust\Security\Password::hash('engeen'),
                 'person_id' => 1,
             ]
         ],

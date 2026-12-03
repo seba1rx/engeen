@@ -35,7 +35,9 @@ function conf(): object
     return app()->conf;
 }
 
+// route middleware aliases (here, not in routes.php: route:cache skips routes.php)
 \Exhaust\Http\Pipeline::alias('auth', \App\Middlewares\RequireAuth::class);
+\Exhaust\Http\Pipeline::alias('credentials', \App\Middlewares\RequireCurrentCredentials::class);
 
 $app = app();
 $app->loadConfiguration($conf);
@@ -46,9 +48,12 @@ include APP_ROOT . '/config/eloquent.php';
 
 date_default_timezone_set(env("APP_TIMEZONE", "America/Santiago"));
 
-// Report the errors answered by App::run() to your tracker (they no longer reach
-// set_exception_handler):
-//   \Exhaust\Exceptions\ErrorResponder::reportUsing(fn (\Throwable $e, \Exhaust\Request\Request $r) => \Sentry\captureException($e));
+// One error funnel. Warnings and notices become exceptions (silenced @ is respected),
+// every error line carries the user, and trackers are added as reporters (they run
+// after the error_log default). Do not use set_exception_handler()/reportUsing().
+\Exhaust\Exceptions\ErrorResponder::convertPhpErrors();
+\Exhaust\Exceptions\ErrorResponder::withContext(static fn (): array => ['user' => \App\Support\AuthSession::userId()]);
+// \Exhaust\Exceptions\ErrorResponder::addReporter(fn (\Throwable $e, \Exhaust\Request\Request $r, array $ctx) => \Sentry\captureException($e));
 
 if ($isCLI) {
     // quiet by default so bin/engeen output stays clean (ENGEEN_VERBOSE=1 to see it)
@@ -70,4 +75,14 @@ if ($isCLI) {
     ]);
     $engineSessionAdmin->activateSession();
     $app->sessionManager = $engineSessionAdmin;
+
+    // Headers on every answer, errors included. No CSP here: the bundled templates
+    // and engeen.js rely on inline scripts and eval; add one that fits your pages.
+    $app->onResponse(static function (\Exhaust\Response\Response $response): void {
+        $response->withHeaders([
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Frame-Options' => 'SAMEORIGIN',
+            'Referrer-Policy' => 'strict-origin-when-cross-origin',
+        ]);
+    });
 }

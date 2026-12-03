@@ -36,19 +36,19 @@ final class ConsoleAndHealthTest extends ServerTestCase
         [$code, $out] = $this->console('route:list');
 
         $this->assertSame(0, $code, $out);
-        $this->assertMatchesRegularExpression('/POST\s+\|\s+\/login\s+\|.*throttle:5,60/', $out);
-        $this->assertMatchesRegularExpression('/GET\s+\|\s+\/start\s+\|.*\|\s+auth\s+\|/', $out);
+        $this->assertMatchesRegularExpression('/POST\s+\|\s+\/logout\s+\|.*csrf/', $out);
+        $this->assertMatchesRegularExpression('/GET\s+\|\s+\/start\s+\|.*\|\s+auth, credentials, csrf\s+\|/', $out);
         $this->assertDoesNotMatchRegularExpression('/GET\s+\|\s+\/logout/', $out, 'logout must be POST');
     }
 
-    public function test_console_output_is_clean_and_broken_generators_are_disabled(): void
+    public function test_console_output_is_clean_and_generators_are_available(): void
     {
         [$code, $out] = $this->console('list');
 
         $this->assertSame(0, $code);
         $this->assertStringNotContainsString('Bootstrapping', $out);
         $this->assertStringContainsString('make:migration', $out);
-        $this->assertStringNotContainsString('make:controller', $out);
+        $this->assertStringContainsString('make:controller', $out);
     }
 
     /** @return array{0: int, 1: string} */

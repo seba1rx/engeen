@@ -1,8 +1,8 @@
 # Engeen
 
-> Opinionated SPA-oriented PHP skeleton on top of [Exhaust](vendor/seba1rx/exhaust/llms.txt) 1.2 and SessionAdmin 3. The browser requests views with `fetch`; controllers queue typed **Commands** (inject HTML, run a script, dialog...) that the `Engeen` JS client (`public/assets/js/engeen.js`) executes. API/webhook routes return plain JSON.
+> Opinionated SPA-oriented PHP skeleton on top of [Exhaust](vendor/seba1rx/exhaust/llms.txt) 1.3 and SessionAdmin 3. The browser requests views with `fetch`; controllers queue typed **Commands** (inject HTML, run a script, dialog...) that the `Engeen` JS client (`public/assets/js/engeen.js`) executes. API/webhook routes return plain JSON.
 
-PHP >= 8.4 · `seba1rx/exhaust ^1.2.1` · `seba1rx/sessionadmin ^3.0.3` · app code in namespace `App\` (PSR-4 from `App/`, capital A).
+PHP >= 8.4 · `seba1rx/exhaust ^1.3` · `seba1rx/sessionadmin ^3.0.3` · app code in namespace `App\` (PSR-4 from `App/`, capital A).
 
 This file documents the **app layer** (this repo). Read [`vendor/seba1rx/exhaust/llms.txt`](vendor/seba1rx/exhaust/llms.txt) for engine internals. Never edit `vendor/`: report engine bugs.
 
@@ -11,30 +11,31 @@ This file documents the **app layer** (this repo). Read [`vendor/seba1rx/exhaust
 ## Request cycle (read this first)
 
 ```
-public/index.php → define APP_ROOT → bootstrap.php (Env::load → config → Pipeline alias "auth" → Eloquent → ini_set session → activateSession)
+public/index.php → define APP_ROOT → bootstrap.php (Env::load → config → middleware aliases → Eloquent + dispatcher
+                 → convertPhpErrors/withContext → ini_set session → activateSession → onResponse headers)
 app()->run() → access/JWT checks → Router → route middlewares → controller → Response (explicit status)
 ```
 
 - **spa route (default), browser navigation (no `X-Requested-With`): the controller is NOT run.** Exhaust always renders `template_engine.default.main` (the landing), which acts as a public *shell*: if `location.pathname !== '/'` it `fetch`es the real view with `X-Requested-With: fetch`, so middlewares run on it; a 401 sends the user to `/login`.
-- `fetch` request on a spa route → middlewares → controller → Commands (JSON). `api`/`raw` routes always reach the controller.
-- Errors are rendered by `Exhaust\Exceptions\ErrorResponder`: dialog (async), JSON (api), text (raw/curl), HTML curtain (browser). Statuses are real (404/405/401/429/500).
-- Errors inside `App::run()` do NOT reach `set_exception_handler` (only bootstrap errors do). Report with `ErrorResponder::reportUsing(...)`.
-- Do not set `Content-Type` or call `header('Location')` in controllers: return `Response::redirect()` / `Response::json()` or Commands.
+- `fetch` request on a spa route → middlewares → controller → Commands (JSON). `api`/`raw` routes always reach the controller, also on a browser GET.
+- Errors are rendered by `Exhaust\Exceptions\ErrorResponder`: dialog (async), JSON (api), text (raw/curl), HTML curtain (browser). Statuses are real (401/404/405/419/429/500).
+- Errors inside `App::run()` never reach `set_exception_handler`. Report them with `ErrorResponder::addReporter()` in `bootstrap.php` (`reportUsing()` is deprecated: it drops the error_log default).
+- Do not set `Content-Type` or call `header()` in controllers: return `Response::*` or Commands; extra headers with `Commands::header()`.
 
 ---
 
 ## Directory map
 
 ```
-App/Controllers/   Controller.php (empty base) · Wellcome.php (landing, login view, logout, start) · UserController.php · NotFound.php (async 404 dialog) · Authentication/Authenticate.php
-App/Middlewares/   RequireAuth.php (route middleware, alias "auth")
-App/Models/        Eloquent: User (checkCredentials), Person, Gender, UserProfile, UsersUserProfile
-App/Support/       AuthSession (ONLY reader of session auth state), RawInput (unaltered body fields)
+App/Controllers/   Controller.php (empty base) · Wellcome.php (landing, login view, logout, start) · UserController.php · NotFound.php (async 404 dialog) · Authentication/Authenticate.php (DEMO login)
+App/Middlewares/   RequireAuth.php (alias "auth") · RequireCurrentCredentials.php (alias "credentials")
+App/Models/        Eloquent: User (checkCredentials, changePassword, currentCredentialVersion), Person, Gender, UserProfile, UsersUserProfile
+App/Support/       AuthSession (ONLY reader of session auth state)
 bin/engeen         console · bin/publish-assets.php · bin/seed.php (legacy, guarded)
-config/            config.php routes.php console.php constants.php eloquent.php templating/
+config/            config.php routes.php console.php constants.php eloquent.php templating/ (twig.php defines csrf_meta())
 database/migrations/  Exhaust migrations (additive)
 resources/         templates/ (app views) · engeen_templates/ (framework views) · html_curtains/ (404 4xx 500 maintainance construction)
-storage/           logs, cache (throttle counters), templates_compile/cache — writable by the web user, never chmod 777
+storage/           logs, cache (login throttle counters), templates_compile/cache — writable by the web user, never chmod 777
 tests/             PHPUnit; HTTP tests run php -S + curl against the MySQL database engeen_test
 ```
 
@@ -42,13 +43,31 @@ tests/             PHPUnit; HTTP tests run php -S + curl against the MySQL datab
 
 ## Recipes
 
-### 1. Add a protected view (loaded by fetch)
+### 1. A page a browser GET must receive as HTML (printable, export, embed)
+A browser GET to an `spa` route never reaches its controller (it gets the shell). Use a `raw` route and return the HTML:
 
 ```php
 // config/routes.php
-$routes->get('/reports', [App\Controllers\ReportController::class, 'index'])->name('reports')->middleware('auth');
+$routes->get('/invoices/{id}/print', [App\Controllers\InvoiceController::class, 'print'])
+    ->raw()
+    ->middleware('auth')   // raw + navigation: guests get a real redirect to /login
+    ->noStore();
 
-// App/Controllers/ReportController.php
+// App/Controllers/InvoiceController.php
+use Exhaust\Response\Response;
+class InvoiceController extends Controller {
+    public function print(string $id): Response {
+        return Response::html(app()->render('invoices/print.html.twig', ['id' => $id]));
+    }
+}
+```
+Errors of raw routes are text (or JSON if the client asks), not dialogs. Tested in `tests/Recipes/RawHtmlRouteTest.php`.
+
+### 2. A protected SPA view (loaded by fetch)
+```php
+// inside the authenticated group of config/routes.php
+$r->get('/reports', [App\Controllers\ReportController::class, 'index'])->name('reports');
+
 class ReportController extends Controller {
     public function index(): array {
         Commands::html('content_section', app()->render('reports/index.html.twig', []));
@@ -56,39 +75,47 @@ class ReportController extends Controller {
     }
 }
 ```
-Link to it with `Engeen.request.get({url: '/reports'})`. A browser reload on `/reports` goes through the shell and works.
+Link with `Engeen.request.get({url: '/reports'})`; a reload on `/reports` goes through the shell and works.
 
-### 2. Guard a route
-`->middleware('auth')` (`RequireAuth`): guests get a real redirect on navigation of raw/api routes, 401 (dialog or JSON) otherwise; the controller never runs. Write new guards as `Exhaust\Contracts\RouteMiddlewareBlueprint` (`handle(Request, Closure $next)`), register the alias in `bootstrap.php` (not `routes.php`: `route:cache` skips it). The old `Authentication`/`XHRAuthentication` classes and `Controller::__construct(array $middlewares)` no longer exist.
+### 3. Guard routes
+Put them in the group `['middleware' => ['auth', 'credentials', 'csrf'], 'no_store' => true]`. `auth`: 401 / redirect, controller never runs. `credentials`: ends sessions older than the last password change. `csrf`: non-GET needs `X-CSRF-Token` (419). `no_store`: `Cache-Control: no-store, private`. New guards implement `Exhaust\Contracts\RouteMiddlewareBlueprint`; register aliases in `bootstrap.php` (not `routes.php`: `route:cache` skips it) and keep specs as strings (`'Class:a,b'` works; closures can not be cached). The legacy `->middlewares([...])` + `Controller::__construct` loop does not exist here.
 
-### 3. Who is logged in
-`App\Support\AuthSession::isAuthenticated()` / `userId()`. Never read `$_SESSION` keys directly (the library writes `$_SESSION['sessionadmin']['isUser'|'id_user']`).
+### 4. Who is logged in
+`App\Support\AuthSession::isAuthenticated()` / `userId()`. Never read `$_SESSION` keys directly.
 
-### 4. Read credentials / secrets from a request
-`App\Support\RawInput::string(app()->request, 'field')` — Exhaust casts the payload (`"123456"` → int, `"TRUE"` → bool, `"1.50"` → float); never use the cast payload for passwords or tokens.
+### 5. Read secrets from a request
+`app()->request->rawString('field')` (string or null, exactly as sent) or `input('field')`. The cast payload turns `"123456"` into int, `"TRUE"` into bool, `"1.50"` into float: never use it for passwords, codes or tokens.
 
-### 5. Login / logout flow
-The shipped login is a DEMO: the implementer is expected to replace the credential logic (`User::checkCredentials()` / `Authenticate::verifyCredentials()`) with their own. Do not treat the demo's user table or rules as a requirement. Keep this contract when rewriting it: success = `createUserSession($id)` inside try/catch, one generic failure message, unaltered secrets via `RawInput`, throttle on the route.
+### 6. Login / logout / password change
+The shipped login is a DEMO: the implementer is expected to replace the credential logic (`User::checkCredentials()` / `Authenticate::verifyCredentials()`). Keep this contract when rewriting it:
+1. `$attempt = $throttle->attempt($email, $request->clientIp())` BEFORE checking the password; `null` → 429 with `retryAfter()`.
+2. `Exhaust\Security\Password::verify()` (refuses > 72 bytes); `hash()` / `needsRehash()` to store.
+3. `createUserSession($id)` inside try/catch of `SessionAdminException` and `SessionReopenException` (`terminate()` + dialog), then `CredentialVersion::remember($user->credential_version)`, then `$attempt->succeeded()`.
+4. One generic message for every failure.
+Password change: `User::changePassword($id, $new)` bumps `credential_version` (other sessions end); in the same request call `CredentialVersion::remember($newVersion)` to keep the current one. `POST /logout` → `terminate()`, needs the CSRF token. Never a GET logout; never `readOnlySession()` on these routes.
 
-`POST /login` → `Authenticate::verifyCredentials`: requires string email+password, one answer for every failure, dummy-hash check for unknown emails, `createUserSession()` wrapped in try/catch (`SessionAdminException`, `SessionReopenException` → `terminate()` + dialog). `POST /logout` → `sessionManager->terminate()`. Never make logout a GET. Never mark login/logout/password change `readOnlySession()`.
+### 7. CSRF
+Templates print `{{ csrf_meta() }}` in `<head>` (shell, login, starter already do); engeen.js sends it. After `Csrf::rotate()`, push the new token: `Commands::script('Engeen.setCsrfToken(' . json_encode($token) . ')')`. `request.csrf` (global) is OFF on purpose: sessionadmin 3.0.3 empties guest sessions on every request, so a guest token never survives and POST /login would always be 419. Protect authenticated routes with the `csrf` middleware instead. POST /login stays unreachable cross-site because spa routes need `X-Requested-With` (CORS preflight).
 
-### 6. Talk back to the frontend
-`Commands::html/echo/script/dialog/toast/log/includeScript/includeCss`; `Commands::script()` accumulates (`replace: true` to overwrite); invalid commands (e.g. a dialog without `text`) throw → 500. `Commands::toResponse($status)` sends commands with a status. `Engeen.executeCommands()` is async; override `Engeen.request.onError(status, data)`.
+### 8. Talk back to the frontend
+`Commands::html/clear/echo/script/dialog/toast/log/header/includeScript/includeCss`; `script()` accumulates (`replace: true` to overwrite); invalid commands (a dialog without `text`) throw → 500. `Commands::toResponse($status)` sends commands with a status. `Engeen.executeCommands()` is async; override `Engeen.request.onError(status, data)`.
 
-### 7. JSON API group
-See the commented example at the end of `config/routes.php` (`'type' => 'api'`, `'middleware' => ['throttle:60,60', 'auth']`). Return `Response::json(...)`; errors are `{error, code, request_id}`.
+### 9. JSON API group
+See the commented example at the end of `config/routes.php` (`'type' => 'api'`, `'middleware' => ['throttle:60,60', 'auth', 'credentials']`, `'no_store' => true`). Return `Response::json(...)`; errors are `{error, code, request_id}`. `api`/`raw` routes are not checked by `request.csrf`.
 
-### 8. Model + table
-`php bin/engeen make:migration create_x_table` (works). `make:model|controller|job|command|middleware` are DISABLED (they write to `app/`, this repo uses `App/`; pending in exhaust): write the class by hand. `tenancy:audit --path=App/Models`.
+### 10. Model + table
+`php bin/engeen make:migration create_x_table`, `make:model X`, `make:controller X` (they write into `App/`). `config/eloquent.php` has an event dispatcher: model events and observers fire. `tenancy:audit` reads `App/Models`.
 
 ---
 
 ## Security rules of this skeleton
 
 - `exception.show_detail` and `debug.*` are `false`; only enable in development. No credentials in `config/`: use `env()` and `.env` (gitignored). Required: `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`.
-- Session cookie: `ini_set` `session.use_strict_mode=1`, `session.cookie_samesite=Lax` BEFORE `activateSession()`. Never `setcookie()`/`header('Set-Cookie')` for it: exactly one session cookie must be sent (HttpOnly, SameSite, Secure under HTTPS — sessionadmin checks `$_SERVER['HTTPS']`, so set it behind a TLS proxy).
-- `throttle` on `POST /login` counts by `REMOTE_ADDR`: behind a proxy restore the IP in the web server.
-- Do not fire parallel requests while logging in (exhaust 1.2.1 known issue).
+- Session cookie: `session.use_strict_mode=1`, `session.cookie_samesite=Lax` via `ini_set` BEFORE `activateSession()`. Never `setcookie()`/`header('Set-Cookie')` for it: exactly one session cookie (HttpOnly, SameSite, Secure under HTTPS — sessionadmin checks `$_SERVER['HTTPS']`, so set it behind a TLS proxy).
+- Behind a proxy set `TRUSTED_PROXIES` (`request.trusted_proxies`), or every client shares the proxy IP in `LoginThrottle`/`RateLimit`.
+- Routes with personal data: `no_store`. Global headers: `app()->onResponse()` in `bootstrap.php`.
+- `ErrorResponder::convertPhpErrors()` is on: warnings are exceptions (500) — fix them, do not silence with `@` without a reason.
+- Do not fire parallel requests while logging in.
 - Empty the session store when upgrading to sessionadmin >= 3.0.2.
 
 ---
@@ -96,22 +123,21 @@ See the commented example at the end of `config/routes.php` (`'type' => 'api'`, 
 ## Console
 
 ```bash
-php bin/engeen list | migrate | migrate:status | make:migration | route:list | route:check | route:cache | queue:work | schedule:run
+php bin/engeen list | migrate | migrate:status | make:migration | make:controller | route:list | route:check | route:cache | queue:work | schedule:run
 php bin/publish-assets.php     # after composer update; tests/AssetsTest.php fails when public/assets/js drifts
 ```
-`bin/seed.php` refuses production and needs the database name typed in a tty. Schema: only `php bin/engeen migrate` (the destructive `bin/migrate.php` was removed). The bootstrap prints nothing in CLI unless `ENGEEN_VERBOSE=1`.
+A failing command prints one line and exits 1 (`-v` for the trace). The bootstrap prints nothing in CLI unless `ENGEEN_VERBOSE=1`. `bin/seed.php` refuses production and needs the database name typed in a tty.
 
 ---
 
 ## Tests
 
-`composer test` = `phpunit --display-warnings`. `tests/Support/ServerTestCase` starts `php -S` with `tests/Support/router.php` and uses curl; DB is `engeen_test` only (`prepare_db.php` refuses any other name). `CleanInstallTest` does `composer create-project` from tracked files (network). The "Cannot load Xdebug" line is an environment issue (Xdebug loaded twice).
+`composer test` = `phpunit --display-warnings`. `tests/Support/ServerTestCase` starts `php -S` with `tests/Support/router.php` and uses curl (its `fetch()` sends the CSRF token of the session on non-GET); the DB is `engeen_test` only (`prepare_db.php` refuses any other name, drops every table and runs `bin/engeen migrate`). `CleanInstallTest` does `composer create-project` from tracked files (network). The "Cannot load Xdebug" line is an environment issue (Xdebug loaded twice).
 
 ---
 
-## Known engine issues (exhaust 1.2.1 / sessionadmin 3.0.3)
+## Known engine issues (exhaust 1.3.0 / sessionadmin 3.0.3)
 
-- `App::maintenanceResponse()/constructionResponse()` pass an absolute path to Twig's loader → `LoaderError` (500) with `template_engine.use = twig`. The curtains `maintainance.html`/`construction.html` exist but cannot be used until fixed upstream.
-- `make:*` and `tenancy:audit` default paths use `app/` instead of `App/`.
-- A request carrying the pre-login session id that answers after a parallel login can overwrite the new cookie.
-- `Pipeline::resolve()` builds "alias:arg,arg" middlewares with string args only.
+- Guest sessions lose everything on each request (`configureGuestSession()` does `$_SESSION = []`), so `Csrf::token()` changes on every guest request and `request.csrf => true` makes POST /login always 419. Hence `request.csrf` is off here.
+- `App::maintenanceResponse()/constructionResponse()` pass an absolute path to Twig's loader → `LoaderError` (500) with `template_engine.use = twig`. The curtains `maintainance.html`/`construction.html` exist but can not be used until fixed upstream.
+- A request carrying the pre-login session id that answers after a parallel login can overwrite the new cookie (exhaust 1.2.2 pending).
