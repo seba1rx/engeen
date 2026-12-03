@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 (unreleased)
+## 1.2.0 (2026-12-02)
 
 Adopts `seba1rx/exhaust` 1.3. Apps created from 1.1.0 keep their own copies of the files below: see [UPGRADE.md](UPGRADE.md), section "1.1 → 1.2".
 
