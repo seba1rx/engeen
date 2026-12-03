@@ -1,0 +1,130 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<p>
+    Sessions are managed by <code>seba1rx/sessionadmin</code> through <code>Exhaust\Session\ExhaustSessionAdmin</code>.
+    It replaces <code>session_start()</code>: hijacking detection (IP prefix + User-Agent), expiry, a new session id
+    on login and logout, and exactly one <code>HttpOnly</code> session cookie per response, with <code>SameSite</code> (<code>Lax</code>) and <code>Secure</code> under HTTPS.
+    Everything is set up in <code>bootstrap.php</code> (project root); you only change it to customise the session.
+</p>
+
+<h3>How it is configured</h3>
+{{ doc.file('bootstrap.php', 'inside the <code>} else {</code> block (web requests, not the console), below <code>$app-&gt;init();</code>. Already present: this is the place to edit') }}
+<pre><code>{% apply escape %}{% verbatim %}    // BEFORE activateSession(): PHP's cookie parameters, the only way to set them.
+    // Never call setcookie() or header('Set-Cookie') for the session cookie.
+    ini_set("session.use_strict_mode", "1");      // reject ids the server did not create (fixation)
+    ini_set("session.use_only_cookies", "1");
+
+    // Secure and SameSite come from config/config.php "session" (see below)
+    $engineSessionAdmin = new \Exhaust\Session\ExhaustSessionAdmin([
+        'sessionLifetime' => $app->conf->session->sessionLifetime,
+        'secure' => $app->conf->session->secure ?? null,
+        'sameSite' => $app->conf->session->sameSite ?? 'Lax',
+        'trustedProxies' => array_values(array_filter((array) config('request.trusted_proxies', []), 'is_string')),
+    ]);
+    $engineSessionAdmin->activateSession();
+    $app->sessionManager = $engineSessionAdmin;{% endverbatim %}{% endapply %}</code></pre>
+<p>More cookie and storage parameters, if you need them:</p>
+{{ doc.file('bootstrap.php', 'same block, below the line <code>ini_set("session.use_only_cookies", "1");</code> (they must run before <code>activateSession()</code>)') }}
+<pre><code>{% apply escape %}{% verbatim %}    ini_set("session.cookie_domain", ".example.com");             // share the cookie with subdomains
+    ini_set("session.save_path", APP_ROOT . "/storage/sessions");  // create storage/sessions/, writable by PHP
+    ini_set("session.gc_maxlifetime", "3600");                     // keep it >= sessionLifetime{% endverbatim %}{% endapply %}</code></pre>
+<p>The lifetime (seconds without activity before the session expires), the cookie flags and the default session mode of the routes:</p>
+{{ doc.file('config/config.php', 'the <code>"session"</code> key of the returned array (already present)') }}
+<pre><code>{% apply escape %}{% verbatim %}"session" => [
+    'sessionLifetime' => 1800,
+    'secure' => null,               // null: Secure when the request is HTTPS (or a trusted proxy says so); true/false force it
+    'sameSite' => 'Lax',            // 'Lax', 'Strict' or 'None' ('None' is sent only with Secure)
+    'default_mode' => 'write',      // 'readonly' releases the session lock on every route that does not set a mode
+],{% endverbatim %}{% endapply %}</code></pre>
+<p>
+    <strong>Behind a load balancer or reverse proxy that terminates TLS</strong>, PHP sees plain HTTP and the cookie would go
+    out without <code>Secure</code>. List the proxy in <code>TRUSTED_PROXIES</code>: then the cookie gets <code>Secure</code> when the
+    proxy sends <code>X-Forwarded-Proto: https</code> (the header of anyone else is ignored). The same list is used for the client IP.
+</p>
+{{ doc.file('.env', 'project root; the line is already in <code>.env.example</code>. IPs or CIDR ranges, comma separated') }}
+<pre><code>{% apply escape %}{% verbatim %}TRUSTED_PROXIES=10.0.0.0/8{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Login, logout and the current user</h3>
+<p>Login and logout are already implemented in the skeleton; this is the pattern if you write your own:</p>
+{{ doc.file('App/Controllers/Authentication/Authenticate.php', 'inside <code>verifyCredentials()</code>, after the credentials were checked (the file already does it this way). The <code>use</code> lines are at the top of the file') }}
+<pre><code>{% apply escape %}{% verbatim %}use Exhaust\Session\SessionReopenException;
+use Seba1rx\SessionAdmin\Exceptions\SessionAdminException;
+
+// login: replaces the session id, then marks it authenticated
+try {
+    app()->sessionManager->createUserSession($userId);
+} catch (SessionAdminException | SessionReopenException $e) {
+    app()->sessionManager->terminate();          // never leave a half-created session
+    // answer an error dialog
+}{% endverbatim %}{% endapply %}</code></pre>
+{{ doc.file('App/Controllers/Wellcome.php', 'inside <code>logout()</code> (route <code>POST /logout</code>; already implemented)') }}
+<pre><code>{% apply escape %}{% verbatim %}app()->sessionManager->terminate();   // buries the id and continues as a guest with a new one{% endverbatim %}{% endapply %}</code></pre>
+<p>Who is logged in, from any controller, middleware or model:</p>
+{{ doc.file('App/Controllers/*.php', 'inside an action; add <code>use App\\Support\\AuthSession;</code> below the <code>namespace</code> line. Always through <code>AuthSession</code> (<code>App/Support/AuthSession.php</code>), never reading <code>$_SESSION</code> directly') }}
+<pre><code>{% apply escape %}{% verbatim %}AuthSession::isAuthenticated();   // bool
+AuthSession::userId();            // the id given to createUserSession(), or null
+$user = \App\Models\User::find(AuthSession::userId());{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>What sessionadmin stores</h3>
+<table class="table table-sm table-bordered">
+    <thead><tr><th>$_SESSION['sessionadmin'][...]</th><th>Meaning</th></tr></thead>
+    <tbody>
+        <tr><td><code>isUser</code></td><td><code>true</code> when authenticated</td></tr>
+        <tr><td><code>id_user</code></td><td>the id given to <code>createUserSession()</code></td></tr>
+        <tr><td><code>uniqueId</code></td><td>random token, stable for the session</td></tr>
+        <tr><td><code>ipPrefix</code>, <code>userAgent</code></td><td>hijacking detection</td></tr>
+        <tr><td><code>time_atRequest</code>, <code>time_sinceLastRequest</code></td><td>activity timestamps (expiry)</td></tr>
+    </tbody>
+</table>
+<p>Your own data goes in other keys of <code>$_SESSION</code>:</p>
+{{ doc.file('App/Controllers/*.php', 'inside an action of a route that is not read-only (any route of the skeleton)') }}
+<pre><code>{% apply escape %}{% verbatim %}$_SESSION['cart'] = ['sku-1' => 2];
+$cart = $_SESSION['cart'] ?? [];{% endverbatim %}{% endapply %}</code></pre>
+<p>
+    Guest sessions keep their data between requests (sessionadmin 3.0.4 or later), so a guest can have a cart. Only the
+    <code>sessionadmin</code> key is rebuilt on every request: never store your own data inside it. A guest session idle
+    for longer than <code>sessionLifetime</code> loses its data (the same idle limit as a logged-in session).
+</p>
+
+<h3>Storing sessions in Redis</h3>
+<p>Needs the PHP extension <code>redis</code> (phpredis). Its handler locks the session, which sessionadmin needs (without locking, a logout can be undone by a parallel request).</p>
+{{ doc.file('bootstrap.php', 'inside the <code>} else {</code> block, below <code>ini_set("session.use_only_cookies", "1");</code> and before <code>new \\Exhaust\\Session\\ExhaustSessionAdmin(...)</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}    ini_set('session.save_handler', 'redis');
+    ini_set('session.save_path', 'tcp://' . env('REDIS_HOST', '127.0.0.1') . ':6379?auth=' . env('REDIS_PASSWORD', ''));
+    ini_set('redis.session.locking_enabled', '1');{% endverbatim %}{% endapply %}</code></pre>
+{{ doc.file('.env', 'project root; add these two lines') }}
+<pre><code>{% apply escape %}{% verbatim %}REDIS_HOST=127.0.0.1
+REDIS_PASSWORD=your-redis-password{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Storing sessions with your own handler</h3>
+<p>Any class implementing <code>\SessionHandlerInterface</code> (database, encrypted files...). It must lock the session.</p>
+{{ doc.file('bootstrap.php', 'inside the <code>} else {</code> block, between <code>$engineSessionAdmin = new \\Exhaust\\Session\\ExhaustSessionAdmin([...]);</code> and <code>$engineSessionAdmin-&gt;activateSession();</code>. <code>App\\Support\\DatabaseSessionHandler</code> is your class, in <code>App/Support/DatabaseSessionHandler.php</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}    $engineSessionAdmin->setSessionHandler(new \App\Support\DatabaseSessionHandler());{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Per-tab data (optional)</h3>
+<p>Each browser tab gets its own data inside the session. First install the package:</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}composer require seba1rx/tabmanager{% endverbatim %}{% endapply %}</code></pre>
+{{ doc.file('bootstrap.php', 'inside the <code>} else {</code> block, between <code>$engineSessionAdmin = new \\Exhaust\\Session\\ExhaustSessionAdmin([...]);</code> and <code>$engineSessionAdmin-&gt;activateSession();</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}    $engineSessionAdmin->setTabHandler(new \Seba1rx\TabManager\Bridge\SessionAdminBridge());
+    $engineSessionAdmin->autoCleanupTabs = 30;      // drop tabs inactive for 30 s{% endverbatim %}{% endapply %}</code></pre>
+{{ doc.file('App/Controllers/*.php', 'inside an action') }}
+<pre><code>{% apply escape %}{% verbatim %}app()->sessionManager->tabHandler->set('wizard_step', 2);
+$step = app()->sessionManager->tabHandler->get('wizard_step');{% endverbatim %}{% endapply %}</code></pre>
+<p>The tab id comes from tabmanager's JavaScript client (see the README of <code>seba1rx/tabmanager</code>).</p>
+
+<h3>Read-only routes and writing the session</h3>
+<p>
+    A <code>readonly</code> route (<code>-&gt;readOnlySession()</code> in <code>config/routes.php</code>) releases the
+    session lock before its middlewares, so parallel requests of a user do not wait for each other. What it writes to
+    <code>$_SESSION</code> is discarded, unless written like this:
+</p>
+{{ doc.file('App/Controllers/*.php', 'inside the action of a read-only route') }}
+<pre><code>{% apply escape %}{% verbatim %}app()->sessionManager->write(fn () => $_SESSION['last_report'] = $id);{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Limits</h3>
+<ul>
+    <li><code>ExhaustSessionAdmin</code> is <code>final</code> and only takes <code>sessionLifetime</code>: the cookie
+        name (<code>SESSION</code>), id rotation and the MPA URL allowlist of sessionadmin are not configurable from Engeen.</li>
+    <li>After a login, requests that were already in flight with the old cookie continue as guests: do not fire
+        parallel requests while logging in.</li>
+</ul>

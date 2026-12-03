@@ -24,8 +24,10 @@
  *     ⚠️  question                        (mapped to info)
  *     ✅  duration
  *     ✅  position
+ *
+ * Running this script again keeps the first EngeenNotiflixDriver.
  */
-const EngeenNotiflixDriver = {
+var EngeenNotiflixDriver = globalThis.EngeenNotiflixDriver ?? {
 
     /**
      * Throws a descriptive error if the Notiflix global is not available.
@@ -139,6 +141,6 @@ const EngeenNotiflixDriver = {
      */
     loading: (title) => {
         EngeenNotiflixDriver._requireNotiflix();
-        Notiflix.Loading.standard(title ?? 'Procesando solicitud...');
+        Notiflix.Loading.standard(title ?? 'Processing request...');
     },
 };

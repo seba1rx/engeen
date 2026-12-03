@@ -1,0 +1,16 @@
+{# Shared <head> of every full-page view. Absolute paths: views also load under /users/1/edit. #}
+<meta charset="utf-8">
+{{ csrf_meta() }}
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/assets/libraries/bootstrap-5.0.2-dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="/assets/app/app.css">
+{% if DEBUG_FRONTEND %}
+<script>DEBUG_FRONTEND = 1;</script>
+{% endif %}
+<script src="/assets/libraries/bootstrap-5.0.2-dist/js/bootstrap.bundle.min.js"></script>
+<script src="/assets/libraries/sweetalert2_v_11.26.26/sweetalert2.all.min.js"></script>
+<script src="/assets/js/engeen.js"></script>
+<script src="/assets/js/drivers/engeen-swal2-driver.js"></script>
+<script src="/assets/app/shell.js"></script>
+<script>Engeen.setDialogDriver(EngeenSwal2Driver);</script>

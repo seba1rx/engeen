@@ -2,15 +2,17 @@
  * Engeen — SweetAlert2 Dialog Driver
  *
  * Full coverage of all Commands.php dialog and toast commands.
- * Requires SweetAlert2 v11+ loaded before this script.
+ * Requires SweetAlert2 11.15 or later (dialogs use the `draggable` option) loaded before this script.
  *
  * Usage:
  *   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
  *   <script src="engeen.js"></script>
  *   <script src="drivers/engeen-swal2-driver.js"></script>
  *   <script>Engeen.setDialogDriver(EngeenSwal2Driver);</script>
+ *
+ * Running this script again keeps the first EngeenSwal2Driver.
  */
-const EngeenSwal2Driver = {
+var EngeenSwal2Driver = globalThis.EngeenSwal2Driver ?? {
 
     /**
      * Show a SweetAlert2 modal dialog.
@@ -25,6 +27,10 @@ const EngeenSwal2Driver = {
      * @param {Object}  [args.buttons.deny]    - { text, class, callback }
      * @param {Object}  [args.buttons.cancel]  - { text, class, callback }
      * @param {Object}  [args.timer]            - { time (ms), callback }
+     *
+     * Without buttons the dialog shows an Ok button, unless it has a timer (it closes itself).
+     * The timer callback is the default action: it runs whenever the dialog closes without a
+     * button callback (timer end, Escape, a button without callback, closed by code).
      */
     dialog: ({ type, title, text, html, buttons, timer }) => {
         let showConfirmButton = false;
@@ -54,7 +60,7 @@ const EngeenSwal2Driver = {
                 cancelButtonClass = buttons.cancel.class    ?? null;
                 cancelCallback    = buttons.cancel.callback ?? null;
             }
-        } else {
+        } else if (!timer) {
             showConfirmButton = true;
             confirmText       = 'Ok';
         }
@@ -94,7 +100,7 @@ const EngeenSwal2Driver = {
             if      (result.isConfirmed && confirmCallback)                              eval(confirmCallback);
             else if (result.isDenied    && denyCallback)                                 eval(denyCallback);
             else if (result.dismiss === Swal.DismissReason.cancel  && cancelCallback)    eval(cancelCallback);
-            else if (result.dismiss === Swal.DismissReason.timer   && timerCallback)     eval(timerCallback);
+            else if (timerCallback)                                                      eval(timerCallback);
         });
     },
 
@@ -126,9 +132,14 @@ const EngeenSwal2Driver = {
     },
 
     /**
-     * Close any visible SweetAlert2 dialog.
+     * Close the visible SweetAlert2 dialog (the loading one, typically).
+     *
+     * A toast is left alone: SweetAlert2 shows one popup at a time, so a toast shown while
+     * handling a response replaces the loading dialog, and closing it would hide the toast
+     * at once. It closes itself when its timer ends.
      */
     close: () => {
+        if (Swal.isVisible() && Swal.getPopup()?.classList.contains('swal2-toast')) return;
         Swal.close();
     },
 
@@ -138,7 +149,7 @@ const EngeenSwal2Driver = {
      */
     loading: (title) => {
         Swal.fire({
-            title:             title ?? 'Procesando solicitud',
+            title:             title ?? 'Processing request',
             allowOutsideClick: false,
             showConfirmButton: false,
             didOpen:           () => { Swal.showLoading(); },

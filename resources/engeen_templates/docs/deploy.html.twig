@@ -1,0 +1,49 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<p><strong>1.</strong> Environment of the server (or a <code>.env</code> in the project root of the server, readable only by the PHP user):</p>
+{{ doc.file('.env', 'project root on the server') }}
+<pre><code>{% apply escape %}{% verbatim %}APP_ENV=production
+APP_KEY=base64:...
+DB_HOST=...
+DB_DATABASE=...
+DB_USERNAME=...
+DB_PASSWORD=...
+TRUSTED_PROXIES=...          # only behind a load balancer{% endverbatim %}{% endapply %}</code></pre>
+
+<p><strong>2.</strong> Web server: document root <code>public/</code>, every path that is not a file goes to <code>public/index.php</code>, HTTPS. Example for nginx with PHP-FPM:</p>
+{{ doc.file('/etc/nginx/sites-available/my-project', 'server configuration (outside the project); replace the paths, the domain and the PHP-FPM socket') }}
+<pre><code>{% apply escape %}{% verbatim %}server {
+    listen 443 ssl;
+    server_name example.com;
+    root /var/www/my-project/public;
+    index index.php;
+
+    location / {
+        try_files $uri /index.php$is_args$args;
+    }
+
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_pass unix:/run/php/php8.4-fpm.sock;
+    }
+}{% endverbatim %}{% endapply %}</code></pre>
+<p>With Apache, the <code>Dockerfile</code> of the project is the reference (<code>APACHE_DOCUMENT_ROOT=/var/www/html/public</code>).</p>
+
+<p><strong>3.</strong> Install, migrate and cache, on every deploy:</p>
+{{ doc.terminal('on the server, in the project root') }}
+<pre><code>{% apply escape %}{% verbatim %}composer install --no-dev --optimize-autoloader
+php bin/engeen migrate
+php bin/engeen route:cache
+rm -rf storage/templates_compile/*          # compiled Twig: production does not recompile changed templates
+sudo systemctl reload php8.4-fpm          # only if opcache does not validate timestamps{% endverbatim %}{% endapply %}</code></pre>
+
+<p><strong>4.</strong> <code>storage/</code> writable by the PHP user (never <code>chmod 777</code>):</p>
+{{ doc.terminal('on the server, in the project root; <code>www-data</code> is the usual PHP user of Debian/Ubuntu') }}
+<pre><code>{% apply escape %}{% verbatim %}sudo chown -R www-data:www-data storage
+sudo chmod -R u+rwX,g+rX,o-rwx storage{% endverbatim %}{% endapply %}</code></pre>
+
+<p><strong>5.</strong> Check in <code>config/config.php</code> that every <code>"debug"</code> value and <code>"exception" =&gt; ["show_detail"]</code> are <code>false</code> (the default).</p>
+<p><strong>6.</strong> Queues and scheduler, if you use them: <code>php bin/engeen queue:work</code> as a service, and the cron line of <a href="#console">the scheduler</a>.</p>
+<p><strong>7.</strong> Health checks for the load balancer: <code>/health</code> (liveness) and <code>/ready</code> (readiness).</p>
+<p><strong>8.</strong> Replace the demo login (see <a href="#security">security</a>).</p>
+<p>Docker: <code>Dockerfile</code> and <code>docker/</code> (Apache, supervisord for the worker and the scheduler); see <code>docker/README.md</code>.</p>

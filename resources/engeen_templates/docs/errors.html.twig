@@ -1,0 +1,47 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<p>Throw the exception that says what happened, from a controller or a middleware (<code>throw new \Exhaust\Exceptions\NotFoundHttpException('No such order');</code>); exhaust answers it with the right status in the right format (dialog for engeen.js, JSON for api routes, an HTML page for browsers).</p>
+<table class="table table-sm table-bordered">
+    <thead><tr><th>Exception (<code>Exhaust\Exceptions\</code>)</th><th>Status</th></tr></thead>
+    <tbody>
+        <tr><td><code>BadRequestHttpException($message, $details)</code></td><td>400</td></tr>
+        <tr><td><code>UnauthorizedHttpException($challenge, $message)</code></td><td>401</td></tr>
+        <tr><td><code>ForbiddenHttpException</code></td><td>403</td></tr>
+        <tr><td><code>NotFoundHttpException</code></td><td>404</td></tr>
+        <tr><td><code>ConflictHttpException</code></td><td>409</td></tr>
+        <tr><td><code>UnprocessableEntityHttpException($errors)</code></td><td>422 (with <code>errors</code>)</td></tr>
+        <tr><td><code>TooManyRequestsHttpException($retryAfter)</code></td><td>429</td></tr>
+        <tr><td><code>ServiceUnavailableHttpException($retryAfter)</code></td><td>503</td></tr>
+        <tr><td><code>HttpException($status, $message)</code></td><td>any</td></tr>
+        <tr><td>any other <code>Throwable</code></td><td>500, generic message (the real one with <code>exception.show_detail</code> or <code>debug.backend</code>)</td></tr>
+    </tbody>
+</table>
+<ul>
+    <li><strong>Unknown paths:</strong> a browser navigation gets the shell (SPA deep links); an engeen.js request runs
+        <code>App\Controllers\NotFound</code> (dialog, 404).</li>
+    <li><strong>Error pages for browsers</strong> (curtains): <code>resources/html_curtains/{status}.html</code>, then
+        <code>4xx.html</code> / <code>5xx.html</code>, then <code>500.html</code>. They are PHP files with
+        <code>$status</code>, <code>$message</code> and <code>$requestId</code>.</li>
+</ul>
+
+<h3>Maintenance mode</h3>
+<p>Answers 503 with <code>Retry-After</code>: a dialog to <code>engeen.js</code>, JSON to API clients and the page <code>resources/html_curtains/maintainance.html</code> (<code>construction.html</code> for <code>enConstruccion()</code>) to a browser navigation. Call it from <code>public/index.php</code>, not from a controller (there the response is an empty 204).</p>
+{{ doc.file('public/index.php', 'replace the last line <code>app()-&gt;run();</code> with this; <code>MAINTENANCE</code> is a variable you add to <code>.env</code> (<code>MAINTENANCE=1</code>) or the server environment') }}
+<pre><code>{% apply escape %}{% verbatim %}if (env('MAINTENANCE')) {
+    app()->enMantencion(600);      // Retry-After: 600 seconds; enConstruccion() for "under construction"
+} else {
+    app()->run();
+}{% endverbatim %}{% endapply %}</code></pre>
+<p>The two pages are plain HTML files that exhaust runs as PHP, never through the template engine (so they do not use Twig syntax). Inside them <code>$status</code> (503), <code>$message</code>, <code>$retryAfter</code> (seconds or <code>null</code>) and <code>$request</code> are available, e.g. <code>&lt;p&gt;Back in &lt;?= (int) ceil(($retryAfter ?? 600) / 60) ?&gt; minutes&lt;/p&gt;</code> in <code>resources/html_curtains/maintainance.html</code>.</p>
+
+<h3>Reporting errors</h3>
+<p>Every error (web, console, jobs) goes through <code>ErrorResponder</code>. The skeleton already calls <code>convertPhpErrors()</code> (warnings become exceptions) and <code>withContext()</code> (the user id in every report). To send errors to a tracker as well:</p>
+{{ doc.file('bootstrap.php', 'below the line <code>\\Exhaust\\Exceptions\\ErrorResponder::withContext(...)</code>; the commented <code>addReporter</code> line already there is this example') }}
+<pre><code>{% apply escape %}{% verbatim %}// Sentry is an example: composer require sentry/sentry, and \Sentry\init(['dsn' => env('SENTRY_DSN')]); above this line
+\Exhaust\Exceptions\ErrorResponder::addReporter(fn (\Throwable $e, \Exhaust\Request\Request $r, array $ctx) => \Sentry\captureException($e));
+
+// expected errors that should not be reported
+\Exhaust\Exceptions\ErrorResponder::dontReport(\Exhaust\Exceptions\ServiceUnavailableHttpException::class);{% endverbatim %}{% endapply %}</code></pre>
+<p>Report an error you caught yourself (it is logged, and sent to the reporters):</p>
+{{ doc.file('App/**/*.php', 'inside the <code>catch</code> block') }}
+<pre><code>{% apply escape %}{% verbatim %}\Exhaust\Exceptions\ErrorResponder::report($e);{% endverbatim %}{% endapply %}</code></pre>
+<p>Errors with status ≥ 500 go to <code>error_log</code> with the request id; database errors are logged without SQL nor values.</p>

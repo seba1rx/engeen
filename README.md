@@ -1,10 +1,10 @@
 # Engeen
 
-Opinionated SPA-oriented PHP skeleton built on [Exhaust](https://packagist.org/packages/seba1rx/exhaust) (`^1.3`) and [SessionAdmin](https://packagist.org/packages/seba1rx/sessionadmin) (`^3.0.3`).
+Opinionated SPA-oriented PHP skeleton built on [Exhaust](https://packagist.org/packages/seba1rx/exhaust) (`^1.4.0`) and [SessionAdmin](https://packagist.org/packages/seba1rx/sessionadmin) (`^3.0.5`).
 
 The browser asks for views with `fetch`; the backend answers with **Commands** (inject HTML, run a script, show a dialog) that `engeen.js` executes. API and webhook routes are plain JSON.
 
-**Requirements:** PHP >= 8.4, MySQL/MariaDB.
+**Requirements:** PHP >= 8.4. MySQL/MariaDB only for the routes that read data (the demo login): the app runs without a database.
 
 ---
 
@@ -13,14 +13,21 @@ The browser asks for views with `fetch`; the backend answers with **Commands** (
 ```bash
 composer create-project seba1rx/engeen my-project   # also copies .env.example to .env
 cd my-project
-# edit .env (DB_*), then:
-php bin/engeen migrate          # additive, tracked migrations (database/migrations)
-php -S 127.0.0.1:8000 -t public # any router script that serves existing files, or Apache/nginx on public/
+composer serve                  # http://localhost:8080 (php -S -t public bin/router.php)
 ```
 
-Copied the repo by hand? `composer install`, `cp .env.example .env`.
+The full guide is served by the app itself at **http://localhost:8080/documentation** (routing, commands, engeen.js, template engines with a live demo, sessions, security, database, tools, console, testing, production). Its sections live in `resources/engeen_templates/docs/`.
 
-The app refuses to boot without `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` and lists what is missing. A missing `APP_ENV` counts as `production`.
+It works out of the box, **without a database**: the landing, the documentation, the login form, `/health` and `/ready` answer normally. Only what reads data needs one: the demo login answers "Database not configured" (503) until you set it up:
+
+```bash
+# edit .env: DB_HOST, DB_DATABASE, DB_USERNAME, DB_PASSWORD, then:
+php bin/engeen migrate          # additive, tracked migrations (database/migrations)
+```
+
+The document root is **`public/`**: `php -S localhost:8080` run from the project root answers 404 to everything. Use `composer serve` (or Apache/nginx pointing at `public/`).
+
+Copied the repo by hand? `composer install`, then optionally `cp .env.example .env`. `.env` is optional; a missing `APP_ENV` counts as `production`.
 
 ---
 
@@ -29,7 +36,7 @@ The app refuses to boot without `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` a
 ```
 App/
   Controllers/      # controllers (+ Authentication/Authenticate.php: POST /login, a DEMO)
-  Middlewares/      # RequireAuth (alias "auth"), RequireCurrentCredentials (alias "credentials")
+  Middlewares/      # RequireAuth (alias "auth")
   Models/           # Eloquent models
   Support/          # AuthSession: the only reader of the session's auth state
 bin/
@@ -56,9 +63,9 @@ bootstrap.php       # shared by public/index.php and bin/engeen
 
 ```
 public/index.php  → define APP_ROOT → bootstrap.php
-bootstrap.php     → Env::load (.env) → config → middleware aliases → Eloquent (with event dispatcher)
+bootstrap.php     → Env::load (.env, optional) → config → middleware aliases → Eloquent (only with DB_DATABASE)
                   → ErrorResponder::convertPhpErrors / withContext
-                  → ini_set(session.use_strict_mode, session.cookie_samesite=Lax) → activateSession()
+                  → ini_set(session.use_strict_mode) → ExhaustSessionAdmin(secure, sameSite, trustedProxies) → activateSession()
                   → app()->onResponse(security headers)
 app()->run()      → access / JWT checks → Router → route middlewares → controller → Response
 ```
@@ -71,7 +78,7 @@ How a request is answered depends on the route type:
 | `fetch` from `engeen.js` | middlewares + controller → Commands (JSON) | controller runs |
 | Error | dialog (Commands) / HTML curtain | JSON `{error, code, request_id}` / text |
 
-Consequence: **a browser navigation to `/login` or `/start` never reaches their controllers.** The landing doubles as a public *shell*: when `location.pathname !== '/'` it requests the real view with `fetch`, so the route middlewares run on it (a 401 sends the user to `/login`). A page that must answer its own HTML to a browser GET (a printable invoice, an export) is a `->raw()` route returning `Response::html(...)`.
+Consequence: **a browser navigation to `/login` or `/start` never reaches their controllers.** The landing doubles as a public *shell*: when `location.pathname !== '/'` it requests the real view with `fetch`, so the route middlewares run on it (a 401 sends the user to `/login`). The shell lives in `public/assets/app/shell.js` (`EngeenShell.boot()`): it hands the answer to `engeen.js`, which also renders `Commands::echo()` (a whole HTML document: the view's head and body replace the shell and its scripts run once), and for a fragment view on a deep link it first loads the page that holds the container (`EngeenShell.layouts`). A page that must answer its own HTML to a browser GET (a printable invoice, an export) is a `->raw()` route returning `Response::html(...)`.
 
 `header('Content-Type: …')` is not set globally: Exhaust sets the type of every response.
 
@@ -82,7 +89,7 @@ Consequence: **a browser navigation to `/login` or `/start` never reaches their 
 `config/routes.php`, with the aliases `get/post/put/patch/delete`:
 
 ```php
-$routes->group(['middleware' => ['auth', 'credentials', 'csrf'], 'no_store' => true], function (Route $r): void {
+$routes->group(['middleware' => ['auth', 'credentials:App\Models\User::currentCredentialVersion', 'csrf'], 'no_store' => true], function (Route $r): void {
     $r->get('/start', [Wellcome::class, 'showStartPage'])->name('start');
 });
 $routes->get('/invoices/{id}/print', [Invoices::class, 'print'])->raw();   // own HTML on a browser GET
@@ -90,7 +97,7 @@ $routes->get('/invoices/{id}/print', [Invoices::class, 'print'])->raw();   // ow
 
 - **Route middlewares** implement `Exhaust\Contracts\RouteMiddlewareBlueprint` (`handle(Request, Closure $next)`) and *cut*: return a `Response` or throw an `HttpException`; the controller never runs.
   - `auth` (`App\Middlewares\RequireAuth`): redirect on navigation of raw routes, `401` for async and api.
-  - `credentials` (`RequireCurrentCredentials`, wraps Exhaust's `RequireCredentialVersion`): ends sessions opened before the user's last password change.
+  - `credentials:App\Models\User::currentCredentialVersion` (Exhaust's `RequireCredentialVersion`, built-in alias): ends sessions opened before the user's last password change. The static method returns the user's current credential version, or null when the user no longer exists.
   - `csrf` (built in): non-GET requests need the session's token (`419` otherwise).
   - `throttle:max,seconds`, `token`, `hmac`, `ip`, `idempotent` (built in).
   Register app aliases in `bootstrap.php`, not in `routes.php` (`route:cache` skips `routes.php`), and keep specs as strings (closures can not be cached).
@@ -100,7 +107,7 @@ $routes->get('/invoices/{id}/print', [Invoices::class, 'print'])->raw();   // ow
 
 Console checks: `php bin/engeen route:check` (CI), `route:list`, `route:cache` on deploy.
 
-`/health` (liveness) and `/ready` (DB check) are built in.
+`/health` (liveness) and `/ready` (readiness: database and storage; without a database configured the database check is reported as `"skipped": true`) are built in.
 
 ---
 
@@ -116,13 +123,13 @@ Console checks: `php bin/engeen route:check` (CI), `route:list`, `route:cache` o
 - `POST /logout` calls `sessionManager->terminate()` and needs the CSRF token. `GET /logout` answers 405.
 - `App\Support\AuthSession::isAuthenticated()` / `userId()` are the only readers of the session keys (`$_SESSION['sessionadmin']['isUser'|'id_user']`).
 - **Client IP behind a proxy:** set `TRUSTED_PROXIES` (`request.trusted_proxies`, IPs or CIDR of your load balancer). Only then is `X-Forwarded-For` used; otherwise every user shares the proxy's IP in the throttles. IPv6 clients are grouped by /64.
-- **Session cookie:** one cookie, `HttpOnly`, `SameSite=Lax`, and `Secure` when `$_SERVER['HTTPS']` is set. Behind TLS termination make the web server set `HTTPS=on`. Do not call `setcookie()` for it.
+- **Session cookie:** one cookie, `HttpOnly`, `SameSite=Lax` (`session.sameSite` in `config/config.php`), and `Secure` when the request is HTTPS or a proxy of `TRUSTED_PROXIES` sends `X-Forwarded-Proto: https` (`session.secure` forces it). Do not call `setcookie()` for it.
 
 ### CSRF
 
 The shell, the login page and the starter print `{{ csrf_meta() }}` (a Twig function wrapping `Csrf::metaTag()`); `engeen.js` sends it as `X-CSRF-Token` on non-GET requests. The `csrf` middleware checks it on the authenticated area and on `POST /logout`.
 
-`request.csrf` (the global check) is **off**: sessionadmin 3.0.3 empties a guest's `$_SESSION` on every request, so a guest never keeps a token and `POST /login` would always answer 419. `POST /login` is still not reachable from another site: an `spa` route only reaches its controller with `X-Requested-With`, which a cross-site page can only send after a CORS preflight that is never granted. Turn `request.csrf` on when guest sessions keep the token.
+`request.csrf` (the global check) is **on**: every non-GET request to an `spa` route needs the token, `POST /login` included (419 without it). It needs sessionadmin 3.0.4 or later, where a guest session keeps its token between requests. `api` and `raw` routes are not checked: their clients authenticate otherwise.
 
 ---
 
@@ -158,7 +165,7 @@ A failing command prints one safe line and exits with 1; add `-v` for the whole 
 
 ## Frontend assets
 
-`public/assets/js/engeen.js` and `drivers/` are committed; `tests/AssetsTest.php` fails when they differ from `vendor/seba1rx/exhaust/resources/js`. After `composer update` run `php bin/publish-assets.php` (it never aborts if a dependency is missing). jQuery, the admin theme, SweetAlert2 and Icomoon are third-party and not published.
+`public/assets/js/engeen.js` and `drivers/` are committed; `tests/AssetsTest.php` fails when they differ from `vendor/seba1rx/exhaust/resources/js`. After `composer update` run `php bin/publish-assets.php` (it never aborts if a dependency is missing). Third-party frontend libraries are committed under `public/assets/libraries/` with their licenses: Bootstrap 5.0.2 and SweetAlert2 11.26.26 (both MIT; the swal2 driver uses options that need SweetAlert2 ≥ 11.15). Every view includes them through `resources/engeen_templates/partials/head.html.twig`, with absolute paths. No commercial theme is needed.
 
 `engeen.js` notes: sends `X-CSRF-Token` from the meta tag (`Engeen.setCsrfToken()` to replace it), masks sensitive keys in its debug output (`Engeen.redact()`), `Engeen.executeCommands()` is async, `Engeen.request.onError(status, data)` is overridable, `Commands::script()` accumulates. Do not fire parallel requests while logging in (an in-flight request with the old session id can overwrite the new cookie).
 
@@ -168,9 +175,12 @@ A failing command prints one safe line and exits with 1; add `-v` for the whole 
 
 ```bash
 composer test        # phpunit --display-warnings
+npm install && npx playwright install chromium && npx playwright test   # the app in Chromium (tests/e2e): routes, flows, console errors, missing assets
 ```
 
 The HTTP tests start `php -S` and use curl, with a MySQL database named **`engeen_test`** whose tables they DROP and migrate again (`TEST_DB_HOST/USERNAME/PASSWORD`, default `127.0.0.1`, `root`, `password`). They refuse any other database name. `CleanInstallTest` runs `composer create-project` from a local copy (needs network; `SKIP_CLEAN_INSTALL=1` skips it). Xdebug loaded twice prints "Cannot load Xdebug": it is an environment problem.
+
+The browser suite starts the app with `php -S -t public bin/router.php` against `engeen_test`. Any JS error, `console.error` or failed asset fails a test; without MySQL the tests that need it are **skipped = not verified**.
 
 ---
 

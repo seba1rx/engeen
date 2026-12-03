@@ -1,0 +1,63 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<div class="alert alert-info">
+    The login of the skeleton is a <strong>demo</strong>: <code>App/Controllers/Authentication/Authenticate.php</code>
+    (the request) and <code>checkCredentials()</code> in <code>App/Models/User.php</code> (the credential check).
+    Replace the credential logic with your own (user store, password policy, MFA...), and keep the pieces below.
+</div>
+
+<h3>Login pieces</h3>
+{{ doc.file('App/Controllers/Authentication/*.php (your own login)', 'reference for the order of the checks, condensed in one method. In the skeleton they are split: <code>verifyCredentials()</code> of <code>App/Controllers/Authentication/Authenticate.php</code> (throttle, session, credential version) and <code>checkCredentials()</code> of <code>App/Models/User.php</code> (<code>Password::verify()</code>, with a dummy hash for unknown emails). <code>$request</code> is <code>app()-&gt;request</code> and <code>$user</code> the user found by email. The <code>use</code> line goes below the <code>namespace</code> line of your file') }}
+<pre><code>{% apply escape %}{% verbatim %}use Exhaust\Security\{CredentialVersion, Csrf, LoginThrottle, Password};
+
+$email = $request->rawString('userEmail');          // secrets are read unaltered
+$password = $request->rawString('userPassword');
+
+// count the attempt BEFORE checking the password (safe under concurrent guesses)
+$throttle = new LoginThrottle(maxAttempts: 5, decaySeconds: 900, maxPerIp: 50);
+$attempt = $throttle->attempt($email, $request->clientIp());
+if ($attempt === null) { /* 429: blocked, do not check the password */ }
+
+if (!Password::verify($password, $user?->password)) { /* one generic "Wrong credentials" */ }
+
+app()->sessionManager->createUserSession($user->id);
+CredentialVersion::remember($user->credential_version);   // grows on every password change
+Csrf::rotate();                                           // a token seen while logged out stops working
+$attempt->succeeded();{% endverbatim %}{% endapply %}</code></pre>
+<ul>
+    <li><code>Password::hash()</code> / <code>verify()</code> / <code>needsRehash()</code> (bcrypt).
+        <code>Password::tooLong($p)</code>: passwords over 72 bytes are refused, never truncated.</li>
+    <li><code>User::changePassword($id, $new)</code> (<code>App/Models/User.php</code>) increases
+        <code>credential_version</code>: the <code>credentials</code> middleware then ends every other session of that user.</li>
+    <li>Unknown emails are checked against a dummy hash, so the response time does not reveal which accounts exist.</li>
+    <li>Limits from <code>.env</code>: <code>LOGIN_THROTTLE_ATTEMPTS</code> (default 5) and <code>LOGIN_THROTTLE_PER_IP</code> (default 50).</li>
+</ul>
+
+<h3>CSRF</h3>
+<p>
+    Pages print <code>{{ '{{ csrf_meta() }}' }}</code> (in <code>resources/engeen_templates/partials/head.html.twig</code>);
+    <code>engeen.js</code> sends it as <code>X-CSRF-Token</code> on every non-GET request, and the <code>csrf</code>
+    middleware checks it (419 when wrong). <code>"request" =&gt; ["csrf" =&gt; true]</code> in <code>config/config.php</code> checks it on every non-GET request
+    to an SPA route, <code>POST /login</code> included (guest sessions keep their token since sessionadmin 3.0.4). The
+    middleware also protects the authenticated group and <code>POST /logout</code> in <code>config/routes.php</code>, as a
+    second layer. <code>api</code> and <code>raw</code> routes are not checked: their clients authenticate otherwise.
+</p>
+<p>To give the user a new token after a sensitive change (password, email):</p>
+{{ doc.file('App/Controllers/*.php', 'inside the action that made the change, before <code>return Commands::all();</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}$token = \Exhaust\Security\Csrf::rotate();
+Commands::script('Engeen.setCsrfToken(' . json_encode($token) . ')');{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Security headers</h3>
+<p>Every response gets <code>X-Content-Type-Options</code>, <code>X-Frame-Options</code> and <code>Referrer-Policy</code>. To add more (e.g. a Content-Security-Policy that fits your pages):</p>
+{{ doc.file('bootstrap.php', 'inside <code>$app-&gt;onResponse(static function (...) { $response-&gt;withHeaders([ ... ]); });</code> at the end of the file: add a line to that array') }}
+<pre><code>{% apply escape %}{% verbatim %}            'Strict-Transport-Security' => 'max-age=31536000; includeSubDomains',   // only under HTTPS{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Proxies</h3>
+<p>Behind a load balancer or reverse proxy, list it; otherwise every user shares the proxy's IP in the throttles, and <code>clientIp()</code> ignores <code>X-Forwarded-For</code>:</p>
+{{ doc.file('.env', 'project root; IPs or CIDR ranges, comma separated') }}
+<pre><code>{% apply escape %}{% verbatim %}TRUSTED_PROXIES=10.0.0.0/8,172.16.0.5{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Other rules</h3>
+<ul>
+    <li>Encrypt sensitive values with <code>Crypt</code> (see <a href="#tools">tools</a>).</li>
+    <li>Never print <code>app()</code>, <code>conf()</code> or the request in a view or a log: the configuration holds the database and mail passwords.</li>
+</ul>

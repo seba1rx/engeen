@@ -44,17 +44,21 @@ return [
     ],
     "session" => [
         'sessionLifetime' => 1800,
+        // Session cookie. secure: null = Secure when the request is HTTPS or comes through a
+        // proxy of request.trusted_proxies with X-Forwarded-Proto: https; true/false force it.
+        // sameSite: 'Lax', 'Strict' or 'None' ('None' is sent only with Secure).
+        'secure' => null,
+        'sameSite' => 'Lax',
         // Mode of routes that do not set one: 'write' or 'readonly'. Keep 'write'
         // unless every route is audited; never readonly on login, logout or password change.
         'default_mode' => 'write',
     ],
     "request" => [
-        // Global CSRF check of every non-GET SPA request (419 on mismatch). OFF here:
-        // sessionadmin 3.0.3 empties a guest's $_SESSION on every request, so a guest
-        // never keeps a token and POST /login would always get 419. The `csrf`
-        // middleware protects the authenticated routes instead (see routes.php).
-        // Turn it on when exhaust/sessionadmin keep the token for guests.
-        "csrf" => false,
+        // Global CSRF check of every non-GET SPA request, POST /login included (419 on
+        // mismatch). engeen.js sends the token of the csrf-token meta tag. Needs
+        // sessionadmin >= 3.0.4 (guest sessions keep their token). api and raw routes are
+        // not checked: their clients authenticate otherwise. Keep it on.
+        "csrf" => true,
         // Your reverse proxies / load balancers (IPs or CIDR). Only behind them is
         // X-Forwarded-For trusted to find the client IP (throttles, logs).
         // Example: env("TRUSTED_PROXIES") as "10.0.0.0/8,172.16.0.0/12".

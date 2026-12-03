@@ -1,0 +1,152 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<p>Static helpers of <code>Exhaust\Tools</code> and the services of exhaust. The results below were produced by running each call. Every call in this section goes inside a method of a PHP file of the app (a controller in <code>App/Controllers/</code>, a model, a job...), with the <code>use</code> line indicated above each block placed below the <code>namespace</code> line of that file.</p>
+{{ doc.file('App/**/*.php', 'the <code>use</code> lines for the tables below, below the <code>namespace</code> line') }}
+<pre><code>{% apply escape %}{% verbatim %}use Exhaust\Tools\CastingTool;
+use Exhaust\Tools\MinifyTool;
+use Exhaust\Tools\StringTool;{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>StringTool</h3>
+<table class="table table-sm table-bordered">
+    <thead><tr><th>Call</th><th>Result</th></tr></thead>
+    <tbody>
+        <tr><td><code>StringTool::getStringAfterFirst('/', 'a/b/c')</code></td><td><code>'b/c'</code> (<code>false</code> when the needle is missing)</td></tr>
+        <tr><td><code>StringTool::getStringAfterLast('/', 'a/b/c')</code></td><td><code>'c'</code></td></tr>
+        <tr><td><code>StringTool::getStringBeforeFirst('/', 'a/b/c')</code></td><td><code>'a'</code> (<code>''</code> when the needle is missing)</td></tr>
+        <tr><td><code>StringTool::getStringBeforeLast('/', 'a/b/c')</code></td><td><code>'a/b'</code></td></tr>
+        <tr><td><code>StringTool::getStringBetweenFirstAndLast('[', ']', 'x[a][b]y')</code></td><td><code>'a][b'</code> (widest)</td></tr>
+        <tr><td><code>StringTool::getStringBetweenLastAndFirst('[', ']', 'x[a][b]y')</code></td><td><code>'b'</code></td></tr>
+        <tr><td><code>StringTool::isWrappedBetween('{id}', '{', '}')</code></td><td><code>true</code> (one char: same on both ends)</td></tr>
+        <tr><td><code>StringTool::generateRandomSerial(8)</code></td><td><code>'0mvmmuLc'</code> (letters and digits; not for secrets: use <code>bin2hex(random_bytes())</code>)</td></tr>
+        <tr><td><code>StringTool::checkEmail('ana@example.com')</code></td><td><code>'ana@example.com'</code>, or <code>false</code> when invalid</td></tr>
+    </tbody>
+</table>
+
+<h3>CastingTool</h3>
+<table class="table table-sm table-bordered">
+    <thead><tr><th>Call</th><th>Result</th></tr></thead>
+    <tbody>
+        <tr><td><code>CastingTool::arrayToObject(['a' =&gt; ['b' =&gt; 1]])-&gt;a-&gt;b</code></td><td><code>1</code> (nested <code>stdClass</code>)</td></tr>
+        <tr><td><code>CastingTool::objectToArray($object)</code></td><td>nested arrays</td></tr>
+        <tr><td><code>CastingTool::preferAssocArray((object) ['x' =&gt; 1])</code></td><td><code>['x' =&gt; 1]</code> (a scalar <code>'foo'</code> becomes <code>['foo' =&gt; 'foo']</code>)</td></tr>
+        <tr><td><code>CastingTool::castToDetectedType('TRUE')</code> / <code>'hello'</code></td><td><code>true</code> / <code>'hello'</code></td></tr>
+        <tr><td><code>CastingTool::castToDetectedType('42')</code> / <code>'3.5'</code></td><td><code>42</code> (int) / <code>3.5</code> (float)</td></tr>
+        <tr><td><code>CastingTool::castToDetectedType('007')</code> / <code>'99999999999999999999'</code></td><td>stay strings: leading zeros and numbers longer than 18 digits are not cast, so nothing is lost. <code>null</code> stays <code>null</code>; arrays are cast item by item. These are the rules of the <code>$payload</code> argument of an action (<code>$request-&gt;input()</code> does not cast at all)</td></tr>
+    </tbody>
+</table>
+
+<h3>MinifyTool</h3>
+{{ doc.file('App/**/*.php', 'inside any method of your code (controller, model, job, command); add <code>use Exhaust\\Tools\\MinifyTool;</code> below the <code>namespace</code> line of that file') }}
+<pre><code>{% apply escape %}{% verbatim %}MinifyTool::html("<div>\n    <p>  hi  </p>\n</div>");   // '<div><p> hi </p></div>'
+MinifyTool::js("// c\nlet a = 1;\nfunction f ( x ) {\n  return x + a; // add\n}");
+// "let a = 1;\nfunction f ( x ) {\nreturn x + a;\n}": comments and indentation go, line breaks stay
+MinifyTool::html("<pre>  a\n  b</pre>");                // unchanged: <pre> and <textarea> keep their white space{% endverbatim %}{% endapply %}</code></pre>
+<p>Strings, template literals and regular expressions are never changed (a <code>'https://...'</code> string stays whole). Pages are minified only with <code>template_engine.configuration.shouldMinifyOutput</code> (off by default); <code>Commands::script()</code> and dialog callbacks always are.</p>
+
+<h3>DomTool (edit HTML strings)</h3>
+<p>Each method takes HTML, applies one change and returns the new HTML (a fragment for a fragment, the whole document for a document). Selectors are CSS. Needs exhaust 1.3.2 or later (before, every method failed).</p>
+{{ doc.file('App/**/*.php', 'inside any method of your code; add <code>use Exhaust\\Tools\\DomTool;</code> below the <code>namespace</code> line of that file. The comment after each line is its result') }}
+<pre><code>{% apply escape %}{% verbatim %}DomTool::append('<ul><li>a</li></ul>', 'ul', '<li>b</li>');            // '<ul><li>a</li><li>b</li></ul>'
+DomTool::prepend('<ul><li>a</li></ul>', 'ul', '<li>0</li>');           // '<ul><li>0</li><li>a</li></ul>'
+DomTool::setAttribute('<a href="/x">x</a>', 'target', '_blank');      // '<a target="_blank" href="/x">x</a>' (top-level elements)
+DomTool::setAttribute('<div><a>x</a></div>', 'href', '/x', 'a');      // 4th argument: a selector
+DomTool::destroy('<div><p>ok</p><script>x()</script></div>', 'script'); // '<div><p>ok</p></div>'
+DomTool::removeClass('<p class="lead big">x</p>', 'p', 'big');       // '<p class="lead">x</p>'
+DomTool::hasClass('<p class="lead">x</p>', 'p', 'lead');              // true{% endverbatim %}{% endapply %}</code></pre>
+<p><code>destroy()</code> is not a sanitizer: to show HTML that a user typed, escape it in the view (Twig does by default).</p>
+
+<h3>TextFileTool (fixed-width and plain text files)</h3>
+<p>A relative <code>directory</code> is resolved from the project root (default <code>storage/temp</code>); the folder is created if missing. Files never go to <code>public/</code>.</p>
+{{ doc.file('App/**/*.php', 'inside any method of your code (a controller, a job, a command); add <code>use Exhaust\\Tools\\TextFileTool;</code> below the <code>namespace</code> line of that file') }}
+<pre><code>{% apply escape %}{% verbatim %}$txt = new TextFileTool(['fileFormat' => 'txt', 'directory' => 'storage/exports']);   // 'md', or '' for no extension
+if (!$txt->createFile('payroll')) {          // storage/exports/payroll.txt, opened in "a+" (2nd argument: another fopen mode)
+    throw new \RuntimeException('Can not create the file');
+}
+$txt->setFillChar(' ');                                         // padding character (default '0')
+$txt->addPaddedContent('ana', 10, TextFileTool::STR_TO_UPPER);  // 'ANA       '
+$txt->addPaddedContent('1500', 8);                              // '1500    '
+$txt->nl();                                                     // "\n" (setNewLineString("\r\n") for Windows)
+$txt->writeContentToFile();
+$txt->closeFile();
+
+$txt->contentWasWritten();      // true
+$txt->getWrittenBytes();        // 19
+$txt->getFullPathToFile();      // /path/to/my-project/storage/exports/payroll.txt{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>ZipTool</h3>
+<p>Zips files (each one stored under its own name) into <code>storage/temp/</code>, or into the folder of the third argument. Returns the path of the zip, or <code>false</code> (and a line in the PHP error log). To let a user download it, send it from a <code>-&gt;raw()</code> route (see <a href="#controllers">Controllers</a>), never by copying it to <code>public/</code>.</p>
+{{ doc.file('App/**/*.php', 'inside any method of your code; add <code>use Exhaust\\Tools\\ZipTool;</code> below the <code>namespace</code> line of that file. <code>$txt</code> is the file of the TextFileTool example') }}
+<pre><code>{% apply escape %}{% verbatim %}$zip = ZipTool::fileToZip([$txt->getFullPathToFile()], 'payroll.zip');                  // .../storage/temp/payroll.zip
+$zip = ZipTool::fileToZip($files, 'payroll.zip', \Exhaust\Support\Paths::storage('exports')); // another folder
+if ($zip === false) {
+    throw new \RuntimeException('Could not create the zip');
+}{% endverbatim %}{% endapply %}</code></pre>
+<h3>Cache</h3>
+{{ doc.file('App/**/*.php', 'inside any method of your code (controller, model, job, command); add <code>use Exhaust\\Cache\\Cache;</code> below the <code>namespace</code> line of that file') }}
+<pre><code>{% apply escape %}{% verbatim %}$cache = Cache::store();                 // FileCache in storage/cache; in tests switch it yourself with Cache::use(new \Exhaust\Cache\ArrayCache())
+$cache->set('rates', $rates, 600);       // ttl in seconds
+$cache->get('rates', []);
+$cache->add('lock:job', 1, 30);          // only if missing (simple lock)
+$cache->increment('hits');               // 1, 2, 3...
+$cache->ttl('rates');                    // seconds left
+$cache->delete('rates');
+Cache::use(new MyRedisCache());          // any CacheBlueprint{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Logging</h3>
+{{ doc.file('App/**/*.php', 'inside any method of your code (controller, model, job, command); add <code>use Exhaust\\Logging\\Log;</code> and <code>use Exhaust\\Logging\\AuditLog;</code> below the <code>namespace</code> line of that file') }}
+<pre><code>{% apply escape %}{% verbatim %}Log::info('Order {id} paid', ['id' => $id]);            // one JSON line (request id, tenant), stdout by default
+Log::error('Payment failed', ['order' => $id]);
+Log::channel('payments')->warning('Retrying');
+Log::extend('app', $monolog);                            // any PSR-3 logger
+AuditLog::record('order.paid', $payload, reference: $id); // audit trail (queue:table creates the table){% endverbatim %}{% endapply %}</code></pre>
+<p>Log channels (a file per topic). Declare them once:</p>
+{{ doc.file('bootstrap.php', 'at the end of the file') }}
+<pre><code>{% apply escape %}{% verbatim %}\Exhaust\Logging\Log::configure(['channels' => [
+    'payments' => ['path' => APP_ROOT . '/storage/logs/payments.log', 'level' => 'info'],
+]]);{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Encryption</h3>
+<p><strong>1.</strong> Generate a key (it prints something like <code>base64:ZX8Jpz...=</code>).</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php -r "require 'vendor/autoload.php'; echo Exhaust\Security\Crypt::generateKey(), PHP_EOL;"{% endverbatim %}{% endapply %}</code></pre>
+<p><strong>2.</strong> Store it. Keep it secret and never change it without rotating (old keys go to <code>APP_KEYS_OLD</code>), or the data encrypted with it can not be read.</p>
+{{ doc.file('.env', 'project root; paste the printed value') }}
+<pre><code>{% apply escape %}{% verbatim %}APP_KEY=base64:ZX8Jpz...={% endverbatim %}{% endapply %}</code></pre>
+<p><strong>3.</strong> Use it.</p>
+{{ doc.file('App/**/*.php', 'inside any method of your code (controller, model, job, command); add <code>use Exhaust\\Security\\Crypt;</code> below the <code>namespace</code> line of that file') }}
+<pre><code>{% apply escape %}{% verbatim %}$token = Crypt::encrypt(['card' => '4111']);   // 'ex1.default....' (AES-256-GCM)
+Crypt::decrypt($token);                        // ['card' => '4111']
+Crypt::isEncrypted($token);                    // true{% endverbatim %}{% endapply %}</code></pre>
+<p>Encrypted column of a model (stored encrypted, read in clear):</p>
+{{ doc.file('App/Models/<Model>.php', 'inside the class, next to <code>$fillable</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}    protected $casts = ['rut' => \Exhaust\Security\Casts\Encrypted::class];{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Outgoing HTTP</h3>
+{{ doc.file('App/**/*.php', 'inside any method of your code (controller, model, job, command); add <code>use Exhaust\\Http\\Client\\Http;</code> below the <code>namespace</code> line of that file') }}
+<pre><code>{% apply escape %}{% verbatim %}$api = Http::client()->baseUrl('https://api.example.com')->withToken($token)->timeout(10)->retry(3, 500);
+$user = $api->get('/users/7')->throw()->json();          // throw() on 4xx/5xx
+$res = $api->post('/orders', ['qty' => 3]);              // JSON body (->asForm() for a form)
+$res->status(); $res->successful(); $res->json('data.id');{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Mail (MailerWrapper)</h3>
+<p><code>Exhaust\Mailer\MailerWrapper</code> builds a PHPMailer message (SMTP over SSL on port 465 by default; <code>new MailerWrapper(['SMTPSecure' =&gt; true])</code> for STARTTLS on 587). Needs exhaust 1.3.2 or later. The account is configured in the <code>"mailing"</code> key of <code>config/config.php</code> (<code>accounts.default.account</code> and <code>alias</code>) and its password in <code>.env</code> as <code>MAIL_PASSWORD=...</code>. Send from a queued job, so the request does not wait for the mail server:</p>
+{{ doc.file('App/Jobs/SendWelcomeEmail.php', 'inside <code>handle()</code> (the job of the Console &gt; Queues section); add <code>use Exhaust\\Mailer\\MailerWrapper;</code> below the <code>namespace</code> line. Replace <code>smtp.example.com</code> with your mail server') }}
+<pre><code>{% apply escape %}{% verbatim %}$user = \App\Models\User::find($this->userId);
+$account = config('mailing.accounts.default.account');
+
+$mailer = (new MailerWrapper())
+    ->setSMTPServer('smtp.example.com')
+    ->setCredentials($account, env('MAIL_PASSWORD'))
+    ->setFrom(config('mailing.accounts.default.alias'), $account)    // name, address
+    ->addRecipient('', $user->email)                                   // name (optional), address
+    ->isHTML(true)
+    ->setSubject('Welcome')
+    ->setBody(app()->render('mail/welcome.html.twig', ['user' => $user]))
+    ->setAltBody('Welcome!')                                          // plain text version
+    ->send();                    // throws PHPMailer\PHPMailer\Exception when the server refuses: the queue retries the job{% endverbatim %}{% endapply %}</code></pre>
+<p>Also available: <code>addCC($address)</code>, <code>addBCC($address)</code>, <code>addReplyTo($name, $address)</code>, <code>addAttachment($path, $fileName)</code>, <code>activateDebug()</code>. For anything else, the PHPMailer object is <code>$mailer-&gt;mailerObject</code>.</p>
+<h3>More</h3>
+<ul>
+    <li><code>Redactor::redact($array)</code>: masks passwords, tokens and signatures before logging.</li>
+    <li><code>Idempotency::once('key', fn () =&gt; ...)</code>: runs a callback once per key (webhooks).</li>
+    <li><code>clog($value)</code>: quick debug line to PHP's <code>error_log</code> (anything that is not a string is written as JSON, so <code>false</code> and <code>null</code> are visible). For the browser console use <code>Commands::log()</code>.</li>
+</ul>

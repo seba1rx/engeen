@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Models\User;
 use App\Support\AuthSession;
+use Exhaust\Exceptions\NotFoundHttpException;
 use Exhaust\Exceptions\UnauthorizedHttpException;
 use Exhaust\Response\Commands;
 
@@ -32,16 +33,32 @@ class UserController extends Controller
         return [];
     }
 
+    /**
+     * Edit form of a user (demo fragment).
+     *
+     * @param mixed $id path segment {id}
+     * @return array the commands that put the form in #content_section
+     * @throws NotFoundHttpException when {id} is not a positive integer or the user does not exist
+     */
     public function edit(mixed $id): array
     {
+        // {id} comes from the URL: only an existing user has an edit form
+        $digits = is_int($id) || is_string($id) ? (string) $id : '';
+        // canonical ids only: /users/01/edit is not /users/1/edit
+        if (preg_match('/^[1-9][0-9]*$/', $digits) !== 1 || User::find((int) $digits) === null) {
+            throw new NotFoundHttpException('User not found');
+        }
+        $id = (int) $digits;
+
+        // never pass app() or the request to a view: App::$conf holds credentials
         $html_content = app()->render(
             'user/show.html.twig',
             [
-                "app" => app(),
+                "id" => (int) $id,
             ]
         );
 
-        Commands::html("div_user_edit", $html_content);
+        Commands::html("content_section", $html_content);
         return Commands::all();
     }
 

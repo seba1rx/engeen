@@ -15,6 +15,12 @@ set_exception_handler(static function (\Throwable $t): void {
     error_log('Bootstrap failed: ' . $t::class . ': ' . $t->getMessage());
     http_response_code(500);
     echo '<h1>500 Internal Server Error</h1>';
+    // php -S is development only: say why the app did not boot (an invalid .env,
+    // most of the time). Real web servers never get the message.
+    if (PHP_SAPI === 'cli-server') {
+        echo '<p>The app could not boot: <code>' . htmlspecialchars($t->getMessage(), ENT_QUOTES, 'UTF-8') . '</code></p>'
+            . '<p>Check <code>.env</code> (see <code>.env.example</code>) and run <code>composer serve</code> again.</p>';
+    }
 });
 require_once APP_ROOT . '/bootstrap.php';
 restore_exception_handler();

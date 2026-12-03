@@ -6,9 +6,11 @@ namespace App\Controllers\Authentication;
 
 use App\Controllers\Controller;
 use App\Models\User;
+use App\Support\Database;
 use Exhaust\Logging\Log;
 use Exhaust\Response\Commands;
 use Exhaust\Security\CredentialVersion;
+use Exhaust\Security\Csrf;
 use Exhaust\Security\LoginThrottle;
 use Exhaust\Session\SessionReopenException;
 use Seba1rx\SessionAdmin\Exceptions\SessionAdminException;
@@ -36,6 +38,17 @@ final class Authenticate extends Controller
             return $this->fail();
         }
 
+        // the skeleton runs without a database; the demo login needs one
+        // (checked before the throttle: these attempts are not failures)
+        if (!Database::isConfigured()) {
+            return $this->dialog(
+                'info',
+                'Database not configured',
+                'The demo login needs a database: set DB_* in .env and run php bin/engeen migrate.',
+                503,
+            );
+        }
+
         // counted BEFORE the password check: concurrent guesses can not exceed the limit
         $throttle = self::throttle();
         $attempt = $throttle->attempt($email, $request->clientIp());
@@ -45,10 +58,16 @@ final class Authenticate extends Controller
             return $this->dialog('error', 'Too many attempts', "Try again in {$seconds} seconds", 429);
         }
 
-        $execution = User::checkCredentials($email, $password);
+        try {
+            $execution = User::checkCredentials($email, $password);
+        } catch (\Throwable $e) {
+            // DatabaseHandler throws when the server can not be reached
+            Log::error('Login: database unavailable: ' . $e->getMessage());
+            $execution = ['is_ok' => false, 'data' => false];
+        }
 
         if (!$execution['is_ok']) {
-            return $this->dialog('error', 'Service unavailable', 'Please try again in a moment', 503);
+            return $this->dialog('error', 'Service unavailable', 'The database is not reachable. Please try again in a moment.', 503);
         }
 
         if ($execution['data'] === false) {
@@ -58,6 +77,9 @@ final class Authenticate extends Controller
         try {
             app()->sessionManager->createUserSession($execution['data']['id']);
             CredentialVersion::remember((int) $execution['data']['credential_version']);
+            // a token seen while logged out must not work for the logged-in user; the start
+            // page (a full load right after this answer) prints the new one
+            Csrf::rotate();
         } catch (SessionAdminException | SessionReopenException $e) {
             Log::error('Login: could not create the user session: ' . $e->getMessage());
             try {
@@ -70,15 +92,21 @@ final class Authenticate extends Controller
 
         $attempt->succeeded();
 
+        // the form stays on screen during the dialog: disable it, a second submit would carry
+        // the token that was just rotated (419)
         Commands::script("
-            Swal.fire({
-                title: 'Logged in!',
-                icon: 'success',
-                showConfirmButton: false,
-                timer: 1000,
-                timerProgressBar: true
-            }).then(() => { Engeen.route('/start'); });
+            document.querySelectorAll('#login_form input, #login_form button').forEach((el) => { el.disabled = true; });
         ");
+        // a dialog command, not Swal.fire() in a script: engeen.js closes the dialog layer after
+        // a response without one, so a scripted dialog vanished at once.
+        // However it closes it goes to /start: the button runs its callback, and the timer callback
+        // runs on any other close (the timer, Enter, Escape; SweetAlert2 driver of exhaust 1.4.0+)
+        Commands::dialog('success', Commands::dialogBuilder(
+            icon: 'success',
+            title: 'Logged in!',
+            btn_confirm: ['text' => 'Continue', 'callback' => "Engeen.route('/start')"],
+            timer: ['time' => 1000, 'callback' => "Engeen.route('/start')"],
+        ));
 
         return Commands::all();
     }

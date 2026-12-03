@@ -1,46 +1,77 @@
 <!DOCTYPE html>
 <html lang="en">
-	<head>
-		<meta charset="utf-8"/>
-		<meta name="viewport" content="width=device-width, initial-scale=1"/>
-		<title>Engeen - Documentation</title>
+<head>
+    {% include 'partials/head.html.twig' %}
+    <title>Engeen - Documentation</title>
+</head>
+<body>
+    {#
+        Every section lives in resources/engeen_templates/docs/. Code samples are wrapped in
+        {% apply escape %}{% verbatim %}...{% endverbatim %}{% endapply %}: printed as text,
+        never interpreted by Twig nor by the browser.
+    #}
+    {% set sections = {
+        'quick-start': 'Quick start',
+        'request-flow': 'How a request works',
+        'routing': 'Routing',
+        'controllers': 'Controllers and commands',
+        'frontend': 'Frontend: engeen.js and the shell',
+        'views': 'Views and template engines',
+        'sessions': 'Sessions (sessionadmin)',
+        'security': 'Authentication and security',
+        'database': 'Database',
+        'configuration': 'Configuration and environment',
+        'errors': 'Errors and HTTP status',
+        'console': 'Console, queues and scheduler',
+        'tools': 'Tools and utilities',
+        'testing': 'Testing',
+        'deploy': 'Going to production',
+    } %}
 
-		<link rel="stylesheet" href="assets/tpl/fonts/icomoon/style.css"/>
-		<link rel="stylesheet" href="assets/tpl/css/main.min.css"/>
+    <nav class="navbar navbar-dark bg-dark sticky-top px-3">
+        <a class="navbar-brand" href="/">Engeen</a>
+        <span class="navbar-text small">
+            exhaust {{ versions['seba1rx/exhaust'] }} · sessionadmin {{ versions['seba1rx/sessionadmin'] }}
+        </span>
+    </nav>
 
-		{% if DEBUG_FRONTEND %}
-			<script>
-				DEBUG_FRONTEND = {{ DEBUG_FRONTEND ? 1 : 0 }}
-			</script>
-		{% endif %}
+    <div class="container-fluid">
+        <div class="row">
+            <aside class="col-lg-3 col-xl-2 d-none d-lg-block border-end bg-light docs-sidebar">
+                <nav id="docs-nav" class="nav flex-column py-3">
+                    {% for id, title in sections %}
+                        <a class="nav-link py-1" href="#{{ id }}">{{ title }}</a>
+                    {% endfor %}
+                </nav>
+            </aside>
 
-		<script src="assets/js/engeen.js"></script>
-		<script src="assets/libraries/sweetalert2_v_11.14.5/sweetalert2.all.min.js"></script>
+            <main class="col-lg-9 col-xl-10 px-4 py-4 docs-content">
+                <h1>Engeen documentation</h1>
+                <p class="lead">
+                    Everything you need to start building with Engeen: an SPA skeleton for PHP 8.4 on top of
+                    <code>seba1rx/exhaust</code> (framework) and <code>seba1rx/sessionadmin</code> (sessions).
+                </p>
 
-		<link href="assets/libraries/bootstrap-5.0.2-dist/css/bootstrap.min.css" rel="stylesheet">
-		<script src="assets/libraries/bootstrap-5.0.2-dist/js/bootstrap.min.js"></script>
+                {% for id, title in sections %}
+                    <section id="{{ id }}" class="docs-section">
+                        <h2>{{ title }}</h2>
+                        {% include 'docs/' ~ id ~ '.html.twig' %}
+                    </section>
+                {% endfor %}
+            </main>
+        </div>
+    </div>
 
-	</head>
+    <script>
+        // The shell inserts this page after the browser loaded: Bootstrap's data API ran
+        // before it existed, so scrollspy is started here, and #anchors are honoured.
+        new bootstrap.ScrollSpy(document.body, { target: '#docs-nav', offset: 80 });
+        if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
 
-	<body>
-		<div class="container mt-5">
-			<h1>Engeen Framework</h1>
-			<p class="lead">Documentation</p>
-
-			<div class="accordion" id="docs">
-				<div class="accordion-item">
-					<h2 class="accordion-header">
-						<button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#section1" aria-expanded="true">
-							Getting Started
-						</button>
-					</h2>
-					<div id="section1" class="accordion-collapse collapse show">
-						<div class="accordion-body">
-							Welcome to Engeen. Configure <code>config/config.php</code> and register your routes in <code>config/routes.php</code>.
-						</div>
-					</div>
-				</div>
-			</div>
-		</div>
-	</body>
+        function engineDemo(engine) {
+            document.querySelectorAll('[data-engine]').forEach((b) => b.classList.toggle('active', b.dataset.engine === engine));
+            Engeen.request.get({ url: '/documentation/engines/' + engine });
+        }
+    </script>
+</body>
 </html>

@@ -29,7 +29,9 @@ abstract class ServerTestCase extends TestCase
         self::$appRoot = getenv('TEST_APP_ROOT') ?: $repo;
 
         $env = static::serverEnvironment() + self::testEnvironment();
-        self::prepareDatabase($repo, $env);
+        if (static::usesDatabase()) {
+            self::prepareDatabase($repo, $env);
+        }
 
         self::$port = self::freePort();
         self::$logFile = sys_get_temp_dir() . '/engeen-test-server-' . self::$port . '.log';
@@ -166,6 +168,12 @@ abstract class ServerTestCase extends TestCase
     protected static function serverEnvironment(): array
     {
         return [];
+    }
+
+    /** false for classes that test the app without a database (no MySQL needed) */
+    protected static function usesDatabase(): bool
+    {
+        return true;
     }
 
     /** @return array<string, string> */

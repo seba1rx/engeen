@@ -16,6 +16,9 @@ $twig = new \Twig\Environment($loader, [
     'cache' => $compilationDir,
     // 'cache' => false, // disable the cache
     'debug' => $tpl_engine_conf->options->debug,
+    // Outside production an edited template is recompiled on the next request. In production
+    // templates are compiled once: empty storage/templates_compile/ on every deploy.
+    'auto_reload' => !\Exhaust\Config\Env::isProduction(),
     'strict_variables' => $tpl_engine_conf->options->strict_variables,
 ]);
 $twig->addGlobal(name: 'DEBUG_FRONTEND', value: DEBUG_FRONTEND);

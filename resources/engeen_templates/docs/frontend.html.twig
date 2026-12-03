@@ -1,0 +1,70 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<p>
+    Every full page includes <code>resources/engeen_templates/partials/head.html.twig</code>: Bootstrap 5,
+    SweetAlert2, <code>engeen.js</code> (the client of exhaust), its SweetAlert2 driver and <code>shell.js</code>.
+    The libraries are committed in <code>public/assets/libraries/</code>, so the app works offline.
+</p>
+
+<h3>engeen.js</h3>
+<p>The global <code>Engeen</code> object exists in every page. Call it from an <code>onclick</code> attribute or a <code>&lt;script&gt;</code> of a view:</p>
+{{ doc.file('resources/templates/<folder>/<view>.html.twig', 'any of your views, inside an <code>onclick="..."</code> attribute or a <code>&lt;script&gt;</code> tag; the same calls work in the browser console (F12) to try them') }}
+<pre><code>{% apply escape %}{% verbatim %}Engeen.request.get({ url: '/profile' });
+Engeen.request.post({ url: '/orders', payload: { qty: 3 }, showLoading: true });
+Engeen.request.put({ url: '/orders/7', payload: Engeen.form.getData('order_form') });   // <form id="order_form"> -> object
+Engeen.request.delete({ url: '/orders/7' });
+// options: before_script / done_script (JS run before / after), showLoading (true or a title)
+
+Engeen.route('/start');              // full navigation (location.replace)
+Engeen.popDialog.success({ title: 'Saved' });
+Engeen.popToast.warning({ title: 'Careful', duration: 3000 });{% endverbatim %}{% endapply %}</code></pre>
+<p>A form, complete:</p>
+{{ doc.file('resources/templates/orders/form.html.twig', 'new file; render it with <code>Commands::html(\'content_section\', app()-&gt;render(\'orders/form.html.twig\'))</code> from a controller') }}
+<pre><code>{% apply escape %}{% verbatim %}<form id="order_form" onsubmit="Engeen.request.post({url: '/orders', payload: Engeen.form.getData('order_form')}); return false;">
+    <input type="number" name="qty" class="form-control" min="1">
+    <button type="submit" class="btn btn-primary mt-2">Save</button>
+</form>{% endverbatim %}{% endapply %}</code></pre>
+<p>
+    Every request carries <code>X-Requested-With: fetch</code>, and non-GET requests carry <code>X-CSRF-Token</code>
+    from the <code>&lt;meta name="csrf-token"&gt;</code> of the page.
+</p>
+<p>Requests that come back without commands (network error, HTML error page) open a default error dialog. To change it for every page:</p>
+{{ doc.file('resources/engeen_templates/partials/head.html.twig', 'add a <code>&lt;script&gt;</code> at the end of the file, after the line <code>&lt;script&gt;Engeen.setDialogDriver(EngeenSwal2Driver);&lt;/script&gt;</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}<script>
+    Engeen.request.onError = (status, data) => {
+        if (status === 401) return Engeen.route('/login');
+        Engeen.popDialog.error({ title: `Error ${status}`, text: data?.error ?? 'Try again' });
+    };
+</script>{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>The shell (public/assets/app/shell.js)</h3>
+<p>
+    The landing is the shell: a browser navigation to any SPA route gets it, and <code>EngeenShell.boot()</code> then
+    fetches the view of the URL:
+</p>
+<ul>
+    <li><code>Commands::echo()</code> (a whole page): <code>engeen.js</code> replaces head and body and runs the page's scripts once (<code>Engeen.renderDocument()</code>).</li>
+    <li><code>Commands::html('content_section', ...)</code> (a fragment): when the page lacks the container, the
+        shell first loads the page that has it, declared in <code>EngeenShell.layouts</code>. That is why a reload on
+        <code>/profile</code> shows the profile inside the start page.</li>
+    <li>401: goes to <code>/login</code>. Other errors: the error dialog.</li>
+</ul>
+<p>If you add a page with its own container for fragments (e.g. an admin panel at <code>/admin</code> whose fragments go to <code>#admin_main</code>), declare it:</p>
+{{ doc.file('public/assets/app/shell.js', 'the <code>layouts:</code> line inside <code>const EngeenShell = { ... }</code>; add your pair <code>container id: page that contains it</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}    layouts: { content_section: '/start', engine_demo: '/documentation', admin_main: '/admin' },{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Dialog drivers</h3>
+<p>
+    Dialogs and toasts go through a driver: <code>public/assets/js/drivers/engeen-swal2-driver.js</code>
+    (SweetAlert2 ≥ 11.15, the default) or <code>engeen-notiflix-driver.js</code>. To switch to Notiflix:
+</p>
+{{ doc.file('resources/engeen_templates/partials/head.html.twig', 'replace the three lines that load <code>sweetalert2.all.min.js</code>, <code>engeen-swal2-driver.js</code> and call <code>setDialogDriver(EngeenSwal2Driver)</code>. First download Notiflix 3 (its file <code>notiflix-aio-3.x.x.min.js</code>) and save it as <code>public/assets/libraries/notiflix/notiflix-aio.min.js</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}<script src="/assets/libraries/notiflix/notiflix-aio.min.js"></script>
+<script src="/assets/js/drivers/engeen-notiflix-driver.js"></script>
+<script>Engeen.setDialogDriver(EngeenNotiflixDriver);</script>{% endverbatim %}{% endapply %}</code></pre>
+<p>Keep the <code>&lt;script src="/assets/js/engeen.js"&gt;</code> line before the driver.</p>
+
+<h3>Updating engeen.js</h3>
+<p><code>engeen.js</code> and the drivers come from exhaust. After updating it, copy them again:</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}composer update seba1rx/exhaust
+php bin/publish-assets.php       # copies them to public/assets/js/ (tests/AssetsTest.php fails while they differ){% endverbatim %}{% endapply %}</code></pre>

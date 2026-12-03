@@ -1,0 +1,117 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<h3>Install and run</h3>
+{{ doc.terminal('run in the folder where you want the project created (a new <code>my-project/</code> folder is made there)') }}
+<pre><code>{% apply escape %}{% verbatim %}composer create-project seba1rx/engeen my-project
+cd my-project
+composer serve{% endverbatim %}{% endapply %}</code></pre>
+<p>
+    Open <code>http://localhost:8080</code>. <code>create-project</code> also copies <code>.env.example</code> to
+    <code>.env</code> in the project root. The app runs <strong>without a database</strong>: the landing, this
+    documentation, the login form, <code>/health</code> and <code>/ready</code> work out of the box. Stop the server
+    with <kbd>Ctrl</kbd>+<kbd>C</kbd>.
+</p>
+<div class="alert alert-warning">
+    The document root is <code>public/</code>. <code>composer serve</code> runs
+    <code>php -S localhost:8080 -t public bin/router.php</code> from the project root. Running <code>php -S</code>
+    without <code>-t public</code> answers 404 to everything. With Apache or nginx, point the virtual host at the
+    <code>public/</code> folder of the project.
+</div>
+
+<h3>Enable the database (optional)</h3>
+<p>Only what reads data needs it. Without it, the demo login answers "Database not configured". Three steps:</p>
+<p><strong>1.</strong> Create an empty MySQL database and a user that can use it (the names below are examples).</p>
+{{ doc.terminal('any terminal with the <code>mysql</code> client, connected as an administrator (e.g. <code>mysql -u root -p</code>)') }}
+<pre><code>{% apply escape %}{% verbatim %}CREATE DATABASE engeen CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER 'engeen'@'localhost' IDENTIFIED BY 'change-me';
+GRANT ALL PRIVILEGES ON engeen.* TO 'engeen'@'localhost';{% endverbatim %}{% endapply %}</code></pre>
+
+<p><strong>2.</strong> Tell the app how to connect.</p>
+{{ doc.file('.env', 'in the project root, next to <code>composer.json</code>. If it does not exist, copy <code>.env.example</code> to <code>.env</code>. The <code>DB_*</code> lines are already there, commented out with <code>#</code>: remove the <code>#</code> and set your values. Never commit this file.') }}
+<pre><code>{% apply escape %}{% verbatim %}DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=engeen
+DB_USERNAME=engeen
+DB_PASSWORD=change-me{% endverbatim %}{% endapply %}</code></pre>
+
+<p><strong>3.</strong> Create the tables, then restart the server.</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen migrate
+composer serve{% endverbatim %}{% endapply %}</code></pre>
+<p>
+    <code>migrate</code> runs the files of <code>database/migrations/</code> that have not run yet. Optional demo users:
+    <code>php bin/seed.php</code> (same terminal; it asks you to type the database name to confirm).
+</p>
+
+<h3>Project layout</h3>
+{{ doc.other('Directory tree', 'of the project root; not a file to create') }}
+<pre><code>{% apply escape %}{% verbatim %}my-project/
+  .env                  your environment (DB_*, APP_ENV...), not committed
+  bootstrap.php         boot sequence: .env, config, middleware aliases, database, session
+  App/
+    Controllers/        controllers (Wellcome, UserController, Documentation, NotFound, Authentication/)
+    Middlewares/        route middlewares (RequireAuth)
+    Models/             Eloquent models (User, Person, UserProfile)
+    Support/            AuthSession (who is logged in), Database (is one configured?)
+  bin/
+    engeen              console: migrate, make:*, route:*, queue:*, schedule:*
+    router.php          router of the PHP built-in server (used by composer serve)
+  config/
+    config.php          app configuration (reads secrets from .env with env())
+    routes.php          routes
+    eloquent.php        database connection (loaded only when DB_DATABASE is set)
+    templating/*.php    one file per template engine
+    console.php         custom commands and the scheduler
+  database/migrations/  migrations
+  public/               document root: index.php and assets/
+  resources/
+    engeen_templates/   views of the skeleton (Twig)
+    templates/          your views (searched first)
+    html_curtains/      error pages for browsers (404.html, 500.html...)
+  storage/              cache, logs, compiled templates (must be writable)
+  tests/                PHPUnit (HTTP) and e2e/ (Playwright){% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Your first page</h3>
+<p>A page at <code>/reports</code> for logged-in users, shown inside the start page. It needs the database (to log in). Four steps:</p>
+
+<p><strong>1.</strong> Create the controller.</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen make:controller ReportController{% endverbatim %}{% endapply %}</code></pre>
+{{ doc.file('App/Controllers/ReportController.php', 'created by the command above; replace its content with this') }}
+<pre><code>{% apply escape %}{% verbatim %}<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use Exhaust\Response\Commands;
+
+final class ReportController extends Controller
+{
+    public function index(): array
+    {
+        $html = app()->render('reports/index.html.twig', ['reports' => ['Sales', 'Stock']]);
+        Commands::html('content_section', $html);   // #content_section is in the start page
+        return Commands::all();
+    }
+}{% endverbatim %}{% endapply %}</code></pre>
+
+<p><strong>2.</strong> Create the view (a fragment: no <code>&lt;html&gt;</code>).</p>
+{{ doc.file('resources/templates/reports/index.html.twig', 'new file; create the <code>reports/</code> folder inside <code>resources/templates/</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}<h2>Reports</h2>
+<ul>
+    {% for report in reports %}
+        <li>{{ report }}</li>
+    {% endfor %}
+</ul>{% endverbatim %}{% endapply %}</code></pre>
+
+<p><strong>3.</strong> Add the route inside the authenticated group, so only logged-in users reach it.</p>
+{{ doc.file('config/routes.php', 'inside the function of <code>$routes-&gt;group([\'middleware\' =&gt; [\'auth\', \'credentials\', \'csrf\'], ...], function (Route $r): void { ... })</code>, below the <code>/profile</code> line') }}
+<pre><code>{% apply escape %}{% verbatim %}    $r->get('/reports', [App\Controllers\ReportController::class, 'index'])->name('reports');{% endverbatim %}{% endapply %}</code></pre>
+
+<p><strong>4.</strong> Add a link to it in the start page.</p>
+{{ doc.file('resources/engeen_templates/main/starter.html.twig', 'inside <code>&lt;div class="navbar-nav ..."&gt;</code>, before the "Profile" link') }}
+<pre><code>{% apply escape %}{% verbatim %}<a class="nav-link" href="#" onclick="Engeen.request.get({url: '/reports'}); return false;">Reports</a>{% endverbatim %}{% endapply %}</code></pre>
+<p>
+    Log in, click "Reports". Reloading the browser on <code>/reports</code> also works: the shell loads the start page
+    around the fragment (see <a href="#frontend">the shell</a>).
+</p>

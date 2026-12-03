@@ -1,0 +1,17 @@
+{#
+    Label above every code block of the documentation: nothing is left for the reader to guess.
+    file(path, note):   the block goes in that file; note says where in it (HTML allowed, our own text).
+    terminal(note):     the block is commands for a terminal; default: in the project root.
+    other(label, note): neither a file nor commands (a diagram, a directory tree, the browser console).
+#}
+{% macro file(path, note) %}
+<div class="code-label"><span class="badge bg-primary">File</span> <code>{{ path }}</code>{% if note %} — {{ note|raw }}{% endif %}</div>
+{% endmacro %}
+
+{% macro terminal(note) %}
+<div class="code-label"><span class="badge bg-dark">Terminal</span> {{ (note ?? 'run in the project root (the folder that contains <code>composer.json</code>)')|raw }}</div>
+{% endmacro %}
+
+{% macro other(label, note) %}
+<div class="code-label"><span class="badge bg-secondary">{{ label }}</span> {{ note|raw }}</div>
+{% endmacro %}

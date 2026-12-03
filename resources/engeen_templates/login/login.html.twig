@@ -1,68 +1,55 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="h-100">
 <head>
-    <meta charset="utf-8" />
-    {{ csrf_meta() }}
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/head.html.twig' %}
     <title>{{ app_info.app_name }} - Login</title>
-
-    <link rel="shortcut icon" href="assets/tpl/images/favicon.svg" />
-    <link rel="stylesheet" href="assets/tpl/fonts/icomoon/style.css" />
-    <link rel="stylesheet" href="assets/tpl/css/main.min.css" />
-
-    {% if DEBUG_FRONTEND %}
-        <script>
-            DEBUG_FRONTEND = {{ DEBUG_FRONTEND ? 1 : 0 }}
-        </script>
-    {% endif %}
-
-    <!-- dialog library, needed by the swal2 driver registered below -->
-    <script src="assets/libraries/sweetalert2_v_11.14.5/sweetalert2.all.min.js"></script>
-    <!-- engeen core (Engeen.request / Engeen.route / Engeen.form / Engeen.executeCommands) -->
-    <script src="assets/js/engeen.js"></script>
-    <!-- dialog/toast driver -->
-    <script src="assets/js/drivers/engeen-swal2-driver.js"></script>
-    <script>Engeen.setDialogDriver(EngeenSwal2Driver);</script>
 </head>
+<body class="d-flex h-100 align-items-center bg-light">
+    <main class="auth-box w-100 mx-auto p-4">
+        <form id="login_form" class="card shadow-sm p-4" onsubmit="attemptLogin(); return false;">
+            <a href="/" class="mb-3 text-decoration-none fw-bold">{{ app_info.app_name }}</a>
+            <h4 class="mb-4">Login</h4>
 
-<body class="login-bg">
-    <div class="container">
-        <div class="auth-wrapper">
-            <form id="login_form">
-                <div class="auth-box">
-                    <a href="/" class="auth-logo mb-4">
-                        <img src="assets/img/engine_brand.png" alt="{{ app_info.app_name }}">
-                    </a>
+            <div class="mb-3">
+                <label class="form-label" for="userEmail">Your email <span class="text-danger">*</span></label>
+                <input type="email" id="userEmail" name="userEmail" class="form-control" placeholder="Enter your email" autocomplete="username">
+            </div>
 
-                    <h4 class="mb-4">Login</h4>
-
-                    <div class="mb-3">
-                        <label class="form-label" for="userEmail">Your email <span class="text-danger">*</span></label>
-                        <input type="text" id="userEmail" name="userEmail" class="form-control" placeholder="Enter your email">
-                    </div>
-
-                    <div class="mb-2">
-                        <label class="form-label" for="userPassword">Your password <span class="text-danger">*</span></label>
-                        <div class="input-group">
-                            <input type="password" id="userPassword" name="userPassword" class="form-control" placeholder="Enter password">
-                            <button class="btn btn-outline-secondary" type="button">
-                                <i class="icon-eye-off"></i>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="mb-3 d-grid gap-2 mt-4">
-                        <button type="button" class="btn btn-primary" onclick="attemptLogin()">Login</button>
-                    </div>
+            <div class="mb-3">
+                <label class="form-label" for="userPassword">Your password <span class="text-danger">*</span></label>
+                <div class="input-group">
+                    <input type="password" id="userPassword" name="userPassword" class="form-control" placeholder="Enter password" autocomplete="current-password">
+                    <button class="btn btn-outline-secondary" type="button" onclick="togglePassword(this)" aria-label="Show password">Show</button>
                 </div>
-            </form>
-        </div>
-    </div>
+            </div>
+
+            <div class="d-grid mt-2">
+                <button type="submit" class="btn btn-primary">Login</button>
+            </div>
+            <p class="small text-muted mt-3 mb-0">Demo login: replace the credential logic with your own.</p>
+        </form>
+    </main>
 
     <script>
-        function attemptLogin() {
-            let formData = Engeen.form.getData('login_form');
-            Engeen.request.post({url: '/login', payload: formData, showLoading: true});
+        // one login at a time: a second Enter while the first runs would use the CSRF token
+        // that a successful login rotates, and answer 419
+        // (the flag lives on the form: this script may run again when the view is loaded again)
+        async function attemptLogin() {
+            const form = document.getElementById('login_form');
+            // the form is disabled once the login succeeded: nothing to send any more
+            if (form.dataset.pending || form.querySelector('button[type=submit]').disabled) return;
+            form.dataset.pending = '1';
+            try {
+                await Engeen.request.post({url: '/login', payload: Engeen.form.getData('login_form'), showLoading: true});
+            } finally {
+                delete form.dataset.pending;
+            }
+        }
+        function togglePassword(button) {
+            const input = document.getElementById('userPassword');
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            button.textContent = show ? 'Hide' : 'Show';
         }
     </script>
 </body>

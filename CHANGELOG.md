@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- `request.csrf` is **on**: every non-GET request to an SPA route needs the CSRF token, `POST /login` included (419 without it). Before, the login form carried no token because sessionadmin 3.0.3 emptied guest sessions; 3.0.4 keeps them.
+- The CSRF token is rotated at login (`Csrf::rotate()` in `Authenticate`): a token seen before logging in does not work for the logged-in session.
+
+### Changed
+
+- Requires `seba1rx/exhaust` ^1.4.0 and `seba1rx/sessionadmin` ^3.0.5: working tools (`DomTool`, `ZipTool`, `TextFileTool`, `MailerWrapper`), `Commands::toast()` with toasts that stay on screen, maintenance pages with Twig, a safe `MinifyTool`, no database connection on requests that do not use it (the server log no longer shows `PDO E ... Connection refused` without a database), and `/ready` that reports a skipped database check.
+- The `credentials` middleware is exhaust's built-in alias: `'credentials:App\Models\User::currentCredentialVersion'` in `config/routes.php`. `App\Middlewares\RequireCurrentCredentials` and its alias in `bootstrap.php` are gone.
+- `engeen.js` (exhaust 1.4.0) renders the `echo` command: `shell.js` no longer has its own `renderDocument`.
+- The session cookie options live in `config/config.php` (`session.secure`, `session.sameSite`) and reach `ExhaustSessionAdmin` from `bootstrap.php` with `TRUSTED_PROXIES`: behind a load balancer that terminates TLS the cookie gets `Secure` from `X-Forwarded-Proto: https`.
+- The documentation shows `Commands::toast()` (no `setTimeout` workaround), working maintenance mode, the readiness check outcomes, and the current `CastingTool`/`MinifyTool` results.
+- Works out of the box without a database or `.env`: `bootstrap.php` no longer requires `DB_*`, Eloquent boots only with `DB_DATABASE`, and `composer serve` no longer refuses to start without `.env`. The demo login answers 503 "Database not configured" (or "Service unavailable" when the server is unreachable) instead of a 500. New `App\Support\Database::isConfigured()`.
+- `composer serve` and `bin/router.php`: the document root is `public/`.
+- The landing no longer has a "Home" link (it is the home page).
+- `/documentation` is served by `App\Controllers\Documentation` instead of `Exhaust\Controllers\Manager`.
+- Reload or deep link on a fragment view (`/profile`, `/users/{id}/edit`): the shell loads the page that holds the container first (`EngeenShell.layouts`).
+- Twig recompiles edited templates when `APP_ENV` is not `production` (`auto_reload` in `config/templating/twig.php`); before, an edited view kept showing the old version until `storage/templates_compile/` was emptied.
+
+### Fixed
+
+- The interface was broken in the browser: the links of the landing did nothing, and `/login` and `/documentation` kept showing the landing. Two causes: Bootstrap and SweetAlert2 were never in the repository (`Swal is not defined`), and `engeen.js` does not handle the `echo` command that full-page views send. Bootstrap 5.0.2 and SweetAlert2 11.26.26 (MIT) are now committed under `public/assets/libraries/`, and `engeen.js` (exhaust 1.4.0) renders `echo`.
+- The login, documentation, start and profile views no longer need the commercial admin theme (`assets/tpl/`, never shipped): plain Bootstrap, one shared head (`partials/head.html.twig`) with absolute paths.
+- The "Logged in!" dialog never showed: it was opened with `Swal.fire()` in a `script` command, and `engeen.js` closes the dialog layer after a response without a `dialog` command, so it closed at once and redirected. It is now a `dialog` command with a 1 second timer and a Continue button, and the login goes to `/start` however the dialog is closed (timer, button, Enter, Escape): the SweetAlert2 driver of exhaust 1.4.0 runs the timer callback on every close that no button callback handles.
+- A second submit of the login while the first one ran, or during the success dialog, used the CSRF token that the login rotates and answered 419. The form sends one login at a time and is disabled after success.
+- `/users/{id}/edit` answered 200 "edit 0" for `/users/abc/edit`: an id that is not a positive integer, or a user that does not exist, is a 404.
+- The 404 dialog and page title read "Not found" while the HTTP errors of exhaust read "Not Found": both use the reason phrase now.
+- Security: `/users/{id}/edit` and the start page dumped `app()` / the request as JSON in the HTML. `App::$conf` is public, so a logged-in user received the database and mail passwords. The views no longer receive them.
+
+### Added
+
+- Full documentation at `/documentation` (`App\Controllers\Documentation`, one partial per section in `resources/engeen_templates/docs/`): quick start, request flow, routing, controllers and commands, engeen.js and the shell, template engines (with a live demo of Twig, Blade, Smarty, Plates and Piston), sessions with sessionadmin, security, database, configuration, errors, console/queues/scheduler, tools (`StringTool`, `CastingTool`, `MinifyTool`, cache, logging, encryption, HTTP client, mail), testing and production. `DomTool`, `ZipTool`, `TextFileTool` and `MailerWrapper` are documented with examples (they work since exhaust 1.3.2).
+- The template engine demos (`resources/engeen_templates/demos/`) use each engine's real syntax (they were identical static HTML); the Blade one is now `demo.blade.php`, which Blade can find.
+- `tests/e2e/no-db.spec.ts` (Playwright project `no-db`, needs no MySQL).
+- e2e tests: double submit of the login, the guest CSRF token refused after login (419), login throttling (429) and `/ready` with the database.
+- `tests/WithoutDatabaseTest.php` (runs without MySQL) and the Playwright e2e suite (`tests/e2e/`).
+
 ## 1.2.0 (2026-12-02)
 
 Adopts `seba1rx/exhaust` 1.3. Apps created from 1.1.0 keep their own copies of the files below: see [UPGRADE.md](UPGRADE.md), section "1.1 → 1.2".

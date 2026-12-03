@@ -12,8 +12,8 @@ declare(strict_types=1);
  * missing dependency is reported but never aborts the run (exit code 0, so
  * it can sit in composer scripts).
  *
- * jQuery, the admin theme (assets/tpl/), SweetAlert2 and Icomoon icons used by
- * resources/engeen_templates/ are third-party and are NOT published here.
+ * Third-party libraries (Bootstrap, SweetAlert2) are committed under
+ * public/assets/libraries/ and are not touched here.
  */
 
 $root = dirname(__DIR__);
@@ -51,5 +51,5 @@ foreach ($files as $relative => $from) {
     }
 }
 
-$say('info', "{$published} file(s) published. jQuery, the admin theme, SweetAlert2 and Icomoon are third-party: supply them yourself or trim the templates that need them.");
+$say('info', "{$published} file(s) published.");
 exit(0);

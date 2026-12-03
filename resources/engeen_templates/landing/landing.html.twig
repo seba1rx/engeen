@@ -1,34 +1,12 @@
 <!DOCTYPE html>
-<html lang="es" class="h-100">
-
+<html lang="en" class="h-100">
 <head>
-    <meta charset="UTF-8">
-    {{ csrf_meta() }}
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% include 'partials/head.html.twig' %}
     <title>Engeen</title>
-
-    <link href="assets/libraries/bootstrap-5.0.2-dist/css/bootstrap.min.css" rel="stylesheet">
-    <script src="assets/libraries/bootstrap-5.0.2-dist/js/bootstrap.min.js"></script>
-    <script src="assets/libraries/sweetalert2_v_11.14.5/sweetalert2.all.min.js"></script>
-    <script src="/assets/js/engeen.js"></script>
-    <script src="/assets/js/drivers/engeen-swal2-driver.js"></script>
-    <script>Engeen.setDialogDriver(EngeenSwal2Driver);</script>
-
 </head>
-
 <body class="d-flex h-100 text-center text-white bg-dark">
-
     <div class="cover-container d-flex w-100 h-100 p-3 mx-auto flex-column">
-        <header class="mb-auto">
-            <div>
-                <h3 class="float-md-start mb-0">Landing Site</h3>
-                <nav class="nav nav-masthead justify-content-center float-md-end">
-                    <a class="nav-link" href="/documentation">Documentation</a>
-                    <a class="nav-link active" aria-current="page" href="/">Home</a>
-                    <a class="nav-link" href="/login">Login</a>
-                </nav>
-            </div>
-        </header>
+        {% include 'partials/public_nav.html.twig' %}
 
         <main class="px-3">
             <h1>Your landing page</h1>
@@ -36,28 +14,14 @@
         </main>
 
         <footer class="mt-auto text-white-50">
-            <p>Powered by <a href="#" class="text-white">Engeen Framework</a></p>
+            <p>Powered by <a href="https://github.com/seba1rx/engeen" class="text-white">Engeen Framework</a></p>
         </footer>
     </div>
     <script>
-        // Public shell: a browser navigation to any SPA route lands here (the server never
-        // renders protected content for it), and the real view is requested by fetch so
-        // the route middlewares run on it.
-        (async () => {
-            if (location.pathname === "/") return;
-            let res;
-            try {
-                res = await fetch(location.pathname + location.search, {headers: {"X-Requested-With": "fetch"}});
-            } catch (e) {
-                return Engeen.request.onError(0, null);
-            }
-            if (res.status === 401) return Engeen.route("/login"); // not logged in
-            let data = null;
-            try { data = await res.json(); } catch (e) { /* not JSON */ }
-            if (Engeen.hasCommands(data)) await Engeen.executeCommands(data);
-            else Engeen.request.onError(res.status, data);
-        })();
+        // SPA shell: a browser navigation to any SPA route lands here (the server never
+        // renders protected content for it); the shell asks for the real view by fetch,
+        // so the route middlewares run on it (public/assets/app/shell.js).
+        EngeenShell.boot();
     </script>
 </body>
-
 </html>

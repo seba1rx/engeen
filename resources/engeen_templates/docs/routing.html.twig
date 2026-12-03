@@ -1,0 +1,119 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<p>
+    All routes live in one file, <code>config/routes.php</code>. It creates <code>$routes = new Route();</code> at the
+    top and ends with <code>return $routes-&gt;all();</code>: every route is declared between those two lines.
+    Path parameters go in braces and reach the action as arguments, in order.
+</p>
+{{ doc.file('config/routes.php', 'between <code>$routes = new Route();</code> and <code>return $routes-&gt;all();</code>. <code>OrderController</code> is an example: create it first with <code>php bin/engeen make:controller OrderController</code>, which writes only <code>index()</code>; add to <code>App/Controllers/OrderController.php</code> a public method for each other action named here (<code>store</code>, <code>show</code>, <code>update</code>, <code>patch</code>, <code>destroy</code>)') }}
+<pre><code>{% apply escape %}{% verbatim %}$routes->get('/orders', [App\Controllers\OrderController::class, 'index'])->name('orders.index');
+$routes->post('/orders', [App\Controllers\OrderController::class, 'store'])->name('orders.store');
+$routes->get('/orders/{id}', [App\Controllers\OrderController::class, 'show']);      // show(string $id)
+$routes->put('/orders/{id}', [App\Controllers\OrderController::class, 'update']);
+$routes->patch('/orders/{id}', [App\Controllers\OrderController::class, 'patch']);
+$routes->delete('/orders/{id}', [App\Controllers\OrderController::class, 'destroy']);{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Groups, middlewares and options</h3>
+<p>The skeleton already has this group (the authenticated area). Add your private pages inside its function:</p>
+{{ doc.file('config/routes.php', 'already present; shown here for reference') }}
+<pre><code>{% apply escape %}{% verbatim %}// guests are cut (auth), sessions opened before a password change end (credentials),
+// non-GET requests need the CSRF token (csrf), answers are never cached (no_store)
+$routes->group(['middleware' => ['auth', 'credentials:App\Models\User::currentCredentialVersion', 'csrf'], 'no_store' => true], function (Route $r): void {
+    $r->get('/start', [App\Controllers\Wellcome::class, 'showStartPage'])->name('start');
+    $r->get('/profile', [App\Controllers\UserController::class, 'showUserProfile'])->name('profile');
+    $r->get('/users/{id}/edit', [App\Controllers\UserController::class, 'edit'])->name('user.edit');
+});{% endverbatim %}{% endapply %}</code></pre>
+
+<p>A JSON API group (the controller <code>App\Controllers\Api\MeController</code> is an example: <code>php bin/engeen make:controller Api/MeController --api</code>):</p>
+{{ doc.file('config/routes.php', 'before <code>return $routes-&gt;all();</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}$routes->group([
+    'prefix' => 'api/v1',              // paths become /api/v1/...
+    'type' => 'api',                   // always reaches the controller; errors are {error, code, request_id}
+    'middleware' => ['throttle:60,60', 'auth', 'credentials:App\Models\User::currentCredentialVersion'],
+    'no_store' => true,
+    'session' => 'readonly',           // releases the session lock: parallel requests do not queue
+], function (Route $r): void {
+    $r->get('/me', [App\Controllers\Api\MeController::class])->name('api.me');   // --api makes an invokable class (__invoke)
+});{% endverbatim %}{% endapply %}</code></pre>
+
+<p>Single routes with a type (controllers are examples):</p>
+{{ doc.file('config/routes.php', 'before <code>return $routes-&gt;all();</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}// plain HTML to the browser, no shell (e.g. a printable page)
+$routes->get('/invoices/{id}/print', [App\Controllers\InvoiceController::class, 'print'])->raw();
+
+// a webhook signed with HMAC; PAYMENTS_SECRET is a variable you add to .env
+$routes->post('/webhooks/payments', [App\Controllers\PaymentWebhook::class, 'receive'])
+    ->api()
+    ->middleware('hmac:' . env('PAYMENTS_SECRET'));{% endverbatim %}{% endapply %}</code></pre>
+
+<table class="table table-sm table-bordered">
+    <thead><tr><th>On a route / as a group key</th><th>What it does</th></tr></thead>
+    <tbody>
+        <tr><td><code>-&gt;name('x')</code></td><td>route name (shown by <code>route:list</code>)</td></tr>
+        <tr><td><code>-&gt;middleware('auth')</code> / <code>'middleware' =&gt; [...]</code></td><td>route middlewares, in order; they can cut the request</td></tr>
+        <tr><td><code>-&gt;api()</code> / <code>'type' =&gt; 'api'</code></td><td>JSON route, always reaches the controller</td></tr>
+        <tr><td><code>-&gt;raw()</code> / <code>'type' =&gt; 'raw'</code></td><td>the controller answers anything (HTML, file, text)</td></tr>
+        <tr><td><code>-&gt;noStore()</code> / <code>'no_store' =&gt; true</code></td><td><code>Cache-Control: no-store, private</code> (screens with personal data)</td></tr>
+        <tr><td><code>-&gt;readOnlySession()</code> / <code>'session' =&gt; 'readonly'</code></td><td>releases the session lock before the middlewares; writes are discarded unless done with <code>app()-&gt;sessionManager-&gt;write(fn () =&gt; ...)</code>. Never for login, logout or a password change.</td></tr>
+        <tr><td><code>'prefix' =&gt; 'admin'</code></td><td>prefix of every path of the group</td></tr>
+    </tbody>
+</table>
+
+<h3>Built-in middleware aliases</h3>
+<table class="table table-sm table-bordered">
+    <thead><tr><th>Alias</th><th>Defined in</th><th>Purpose</th></tr></thead>
+    <tbody>
+        <tr><td><code>auth</code></td><td><code>App/Middlewares/RequireAuth.php</code></td><td>401 to guests (a plain browser navigation to a non-api route is redirected to <code>/login</code>)</td></tr>
+        <tr><td><code>credentials:App\Models\User::currentCredentialVersion</code></td><td>exhaust</td><td>ends sessions opened before a password change; the static method returns the user's current credential version (null when the user no longer exists)</td></tr>
+        <tr><td><code>csrf</code></td><td>exhaust</td><td>checks the <code>X-CSRF-Token</code> header (419 when it is wrong)</td></tr>
+        <tr><td><code>throttle:60,60</code></td><td>exhaust</td><td>60 requests per 60 seconds per IP (429 + <code>Retry-After</code>)</td></tr>
+        <tr><td><code>token:...</code>, <code>hmac:...</code>, <code>ip:10.0.0.0/8</code>, <code>idempotent:Idempotency-Key</code></td><td>exhaust</td><td>API token, HMAC signature of the body, IP allowlist, idempotent webhooks</td></tr>
+    </tbody>
+</table>
+
+<h3>Your own middleware</h3>
+<p><strong>1.</strong> Create it.</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen make:middleware RequireAdmin{% endverbatim %}{% endapply %}</code></pre>
+<p><strong>2.</strong> Write the check (this example assumes you added an <code>isAdmin()</code> method to <code>App/Models/User.php</code>).</p>
+{{ doc.file('App/Middlewares/RequireAdmin.php', 'created by the command above; replace its content with this') }}
+<pre><code>{% apply escape %}{% verbatim %}<?php
+
+declare(strict_types=1);
+
+namespace App\Middlewares;
+
+use App\Models\User;
+use App\Support\AuthSession;
+use Exhaust\Contracts\RouteMiddlewareBlueprint;
+use Exhaust\Exceptions\ForbiddenHttpException;
+use Exhaust\Request\Request;
+
+final class RequireAdmin implements RouteMiddlewareBlueprint
+{
+    public function handle(Request $request, \Closure $next): mixed
+    {
+        if (!User::find(AuthSession::userId())?->isAdmin()) {
+            throw new ForbiddenHttpException('Admins only');   // 403
+        }
+        return $next($request);
+    }
+}{% endverbatim %}{% endapply %}</code></pre>
+<p><strong>3.</strong> Give it an alias. Not in <code>config/routes.php</code>: <code>route:cache</code> skips that file.</p>
+{{ doc.file('bootstrap.php', 'in the project root, below the existing <code>\\Exhaust\\Http\\Pipeline::alias(...)</code> line of <code>auth</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}\Exhaust\Http\Pipeline::alias('admin', \App\Middlewares\RequireAdmin::class);{% endverbatim %}{% endapply %}</code></pre>
+<p><strong>4.</strong> Create the controller of the admin page (<code>App/Controllers/AdminController.php</code>, with an <code>index()</code> action; write its content like <code>ReportController</code> in <a href="#quick-start">Your first page</a>).</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen make:controller AdminController{% endverbatim %}{% endapply %}</code></pre>
+<p><strong>5.</strong> Use the alias on its route.</p>
+{{ doc.file('config/routes.php', 'before <code>return $routes-&gt;all();</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}$routes->group(['middleware' => ['auth', 'credentials:App\Models\User::currentCredentialVersion', 'csrf', 'admin'], 'no_store' => true], function (Route $r): void {
+    $r->get('/admin', [App\Controllers\AdminController::class, 'index'])->name('admin');
+});{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Route commands</h3>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen route:list     # every route, with type, middlewares and session mode
+php bin/engeen route:check    # fails on ambiguous routes (/a/{x} vs /{y}/b): run it in CI
+php bin/engeen route:cache    # production: writes storage/cache/routes.php (no closures in routes)
+php bin/engeen route:clear    # deletes that cache{% endverbatim %}{% endapply %}</code></pre>
+<p>When two routes could match, the one with more literal segments wins: <code>/users/me</code> beats <code>/users/{id}</code>.</p>

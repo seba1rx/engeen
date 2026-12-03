@@ -1,0 +1,17 @@
+/* Engeen skeleton styles (on top of Bootstrap 5). Replace freely. */
+.cover-container { max-width: 52em; }
+.nav-masthead .nav-link { color: rgba(255, 255, 255, .6); }
+.nav-masthead .nav-link:hover, .nav-masthead .nav-link:focus { color: #fff; }
+.auth-box { max-width: 24rem; }
+
+/* documentation */
+.docs-sidebar { position: sticky; top: 56px; height: calc(100vh - 56px); overflow-y: auto; }
+.docs-sidebar .nav-link { color: #495057; font-size: .9rem; }
+.docs-sidebar .nav-link.active { color: #0d6efd; font-weight: 600; }
+.docs-section { padding-top: 1.5rem; scroll-margin-top: 64px; }
+.docs-section + .docs-section { border-top: 1px solid #dee2e6; margin-top: 1.5rem; }
+.docs-content pre { background: #f6f8fa; border: 1px solid #e1e4e8; border-radius: .375rem; padding: .75rem 1rem; font-size: .85rem; }
+.docs-content h3 { font-size: 1.25rem; margin-top: 1.5rem; }
+.docs-content table { font-size: .9rem; }
+.docs-content .code-label { font-size: .85rem; margin: 1rem 0 .25rem; color: #495057; }
+.docs-content .code-label + pre { margin-top: 0; }

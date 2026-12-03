@@ -1,0 +1,64 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<p>
+    Secrets live in <code>.env</code>, in the project root next to <code>composer.json</code> (never committed; copy
+    <code>.env.example</code> to create it), or in the real environment of the server. <code>config/config.php</code>
+    reads them with <code>env()</code>. <code>.env</code> is optional. One variable per line, <code>NAME=value</code>:
+</p>
+{{ doc.file('.env', 'project root; example with the most common variables') }}
+<pre><code>{% apply escape %}{% verbatim %}APP_ENV=local
+APP_KEY=base64:put-the-output-of-Crypt::generateKey()-here
+DB_HOST=127.0.0.1
+DB_DATABASE=engeen
+DB_USERNAME=engeen
+DB_PASSWORD=change-me
+TRUSTED_PROXIES={% endverbatim %}{% endapply %}</code></pre>
+<table class="table table-sm table-bordered">
+    <thead><tr><th>Variable</th><th>Default</th><th>Purpose</th></tr></thead>
+    <tbody>
+        <tr><td><code>APP_ENV</code></td><td>production</td><td><code>local</code>, <code>development</code>, <code>testing</code>, <code>staging</code>, <code>production</code></td></tr>
+        <tr><td><code>DB_HOST</code>, <code>DB_PORT</code>, <code>DB_DATABASE</code>, <code>DB_USERNAME</code>, <code>DB_PASSWORD</code>, <code>DB_COLLATION</code></td><td>127.0.0.1, 3306, none</td><td>database; without <code>DB_DATABASE</code> the app runs without one</td></tr>
+        <tr><td><code>APP_TIMEZONE</code></td><td>America/Santiago</td><td><code>date_default_timezone_set()</code></td></tr>
+        <tr><td><code>APP_KEY</code> (+ <code>APP_KEYS_OLD</code>)</td><td>none</td><td>encryption key for <code>Crypt</code> (<code>base64:...</code>)</td></tr>
+        <tr><td><code>LOGIN_THROTTLE_ATTEMPTS</code>, <code>LOGIN_THROTTLE_PER_IP</code></td><td>5, 50</td><td>login failures per email+IP / per IP in 15 minutes</td></tr>
+        <tr><td><code>TRUSTED_PROXIES</code></td><td>empty</td><td>proxies whose <code>X-Forwarded-For</code> is trusted</td></tr>
+        <tr><td><code>MAIL_PASSWORD</code></td><td>empty</td><td>password of the mail account in <code>mailing</code></td></tr>
+        <tr><td><code>ENGEEN_VERBOSE</code></td><td>off</td><td>bootstrap messages in the console</td></tr>
+    </tbody>
+</table>
+
+<h3>Reading configuration</h3>
+{{ doc.file('App/**/*.php, config/*.php or bootstrap.php', 'any PHP file of the app after boot; <code>env()</code>, <code>config()</code> and <code>conf()</code> are global functions, nothing to import') }}
+<pre><code>{% apply escape %}{% verbatim %}env('APP_TIMEZONE', 'America/Santiago');      // environment, with a default
+config('template_engine.use');                  // config.php in dot notation -> 'twig'
+config('missing.key', 'default');               // -> 'default'
+conf()->website->app_info->app_name;            // the whole config as an object
+\Exhaust\Config\Env::isProduction();            // APP_ENV missing counts as production
+
+\Exhaust\Support\Paths::base('resources');      // absolute paths from APP_ROOT
+\Exhaust\Support\Paths::storage('logs');
+\Exhaust\Support\Paths::config('routes.php');{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Main keys of config/config.php</h3>
+<p>All of them are keys of the array that <code>config/config.php</code> returns; edit their values there.</p>
+<table class="table table-sm table-bordered">
+    <tbody>
+        <tr><td><code>debug.frontend / backend / database</code></td><td>console output in the browser, execution data in responses, executed queries. <strong>Off in production.</strong></td></tr>
+        <tr><td><code>exception.show_detail</code>, <code>exception.dialog</code></td><td>show exception messages to users; title/text of the error dialog (<code>{status}</code>, <code>{reason}</code>, <code>{message}</code>)</td></tr>
+        <tr><td><code>routing.not_found_controller</code>, <code>routing.check_ambiguity</code></td><td>controller of async 404s (<code>App\Controllers\NotFound</code>); ambiguity check on every request</td></tr>
+        <tr><td><code>session.sessionLifetime</code>, <code>session.default_mode</code></td><td>see <a href="#sessions">sessions</a></td></tr>
+        <tr><td><code>request.csrf</code>, <code>request.trusted_proxies</code>, <code>request.ignore</code></td><td>global CSRF check (on: every non-GET SPA request, <code>POST /login</code> included), proxies, paths never routed</td></tr>
+        <tr><td><code>template_engine</code></td><td>see <a href="#views">views</a></td></tr>
+        <tr><td><code>DB</code></td><td>connection per environment, from <code>DB_*</code></td></tr>
+        <tr><td><code>maintenance.retry_after</code></td><td><code>Retry-After</code> of the maintenance 503</td></tr>
+        <tr><td><code>access.validate_remote_request_address</code></td><td>IP allowlist for the whole app</td></tr>
+        <tr><td><code>website.app_info</code></td><td>name, title, language of the app (passed to views)</td></tr>
+        <tr><td><code>headless</code></td><td>API-only app: no template engine, every route behaves like <code>api</code></td></tr>
+        <tr><td><code>health</code></td><td><code>/health</code> (liveness) and <code>/ready</code> (checks; 503 when one fails)</td></tr>
+    </tbody>
+</table>
+<p>To read your own setting, add a key to the array returned by <code>config/config.php</code> (e.g. <code>"shop" =&gt; ["currency" =&gt; env("SHOP_CURRENCY", "CLP")],</code> before the closing <code>];</code>) and read it with <code>config('shop.currency')</code>.</p>
+<p><code>php bin/engeen config:cache</code> exists, but it has <strong>no effect in this skeleton</strong>: <code>bootstrap.php</code> reads <code>config/config.php</code> directly with <code>require</code> on every request, and never reads the cache file. Do not use it (if you ran it, <code>php bin/engeen config:clear</code> removes the file).</p>
+<p>A readiness check of your own for <code>/ready</code> (it answers 503 while the check fails):</p>
+{{ doc.file('bootstrap.php', 'at the end of the file') }}
+<pre><code>{% apply escape %}{% verbatim %}\Exhaust\Health\Health::check('queue', fn () => \Exhaust\Queue\Queue::driver()->size('default') < 10000 ?: 'backlog');{% endverbatim %}{% endapply %}</code></pre>
+<p>A check passes with <code>true</code> or <code>null</code>; a string (shown as its <code>message</code>) or <code>false</code> fails it. A check that throws answers only <code>"message": "check failed"</code> (<code>/ready</code> is public); the exception goes to the log as <code>Readiness check failed</code>. When there is nothing to check, return <code>\Exhaust\Health\Health::skipped('reason')</code>: it passes and <code>/ready</code> shows <code>"skipped": true</code>, as the built-in database check does without a database.</p>

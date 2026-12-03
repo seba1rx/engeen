@@ -1,0 +1,117 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<p>
+    The database is <strong>optional</strong>. With <code>DB_DATABASE</code> set in <code>.env</code> (see
+    <a href="#quick-start">quick start</a>), <code>bootstrap.php</code> loads <code>config/eloquent.php</code>
+    (Eloquent ORM, MySQL by default) and <code>App\Support\Database::isConfigured()</code> returns <code>true</code>.
+    Without it the app still boots; code that needs data should check it and answer clearly:
+</p>
+{{ doc.file('App/Controllers/*.php', 'at the start of an action that reads or writes data (as <code>App/Controllers/Authentication/Authenticate.php</code> does)') }}
+<pre><code>{% apply escape %}{% verbatim %}if (!\App\Support\Database::isConfigured()) {
+    throw new \Exhaust\Exceptions\ServiceUnavailableHttpException(null, 'Database not configured');   // 503
+}{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Migrations</h3>
+<p><strong>1.</strong> Create the file. The name gets a timestamp prefix (e.g. <code>2026_12_03_112041_create_orders_table.php</code>).</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen make:migration create_orders_table --create=orders{% endverbatim %}{% endapply %}</code></pre>
+<p><strong>2.</strong> Describe the table (Laravel's schema builder).</p>
+{{ doc.file('database/migrations/<timestamp>_create_orders_table.php', 'the file created by the command above; complete <code>up()</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}<?php
+
+use Exhaust\DB\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+
+return new class extends Migration {
+    public function up(): void
+    {
+        $this->schema()->create('orders', function (Blueprint $t): void {
+            $t->id();
+            $t->foreignId('user_id')->constrained('users');
+            $t->unsignedInteger('qty');
+            $t->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        $this->schema()->dropIfExists('orders');
+    }
+};{% endverbatim %}{% endapply %}</code></pre>
+<p><strong>3.</strong> Run it.</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen migrate              # runs the pending migrations
+php bin/engeen migrate:status       # which ones ran
+php bin/engeen migrate:rollback --step=1{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Eloquent models</h3>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen make:model Order{% endverbatim %}{% endapply %}</code></pre>
+{{ doc.file('App/Models/Order.php', 'created by the command above; replace its content with this') }}
+<pre><code>{% apply escape %}{% verbatim %}<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class Order extends Model
+{
+    protected $fillable = ['user_id', 'qty'];
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+}{% endverbatim %}{% endapply %}</code></pre>
+{{ doc.file('App/Controllers/*.php', 'inside an action; add <code>use App\\Models\\Order;</code> and <code>use App\\Support\\AuthSession;</code> below the <code>namespace</code> line') }}
+<pre><code>{% apply escape %}{% verbatim %}$order = Order::create(['user_id' => AuthSession::userId(), 'qty' => 3]);
+$mine = Order::where('user_id', AuthSession::userId())->latest()->get();{% endverbatim %}{% endapply %}</code></pre>
+<p>Model events and observers fire: <code>config/eloquent.php</code> registers an event dispatcher.</p>
+
+<h3>Raw SQL (DatabaseHandler)</h3>
+<p>For hand-written queries, <code>Exhaust\DB\DBConnection\DatabaseHandler</code> (PDO, prepared statements). An SQL error throws <code>PDOException</code> (the connection uses <code>PDO::ERRMODE_EXCEPTION</code>); <code>is_ok</code> is <code>false</code> only when the parameters do not match the placeholders. When the server can not be reached, <code>new DatabaseHandler()</code> does not throw, but the first query throws <code>Exhaust\Exceptions\LogicException</code>.</p>
+{{ doc.file('App/Models/*.php or App/Controllers/*.php', 'inside a method; add <code>use Exhaust\\DB\\DBConnection\\DatabaseHandler;</code> below the <code>namespace</code> line (see <code>checkCredentials()</code> in <code>App/Models/User.php</code>)') }}
+<pre><code>{% apply escape %}{% verbatim %}$db = new DatabaseHandler();
+$r = $db->rawQuery('SELECT id, email FROM users WHERE id = ?', 'select_one', ['id' => 7]);
+// $r['is_ok'] (bool), $r['data'] (the row, or false)
+// types: select_one, select_scalar, select_many, insert, update, delete
+
+$db->beginTransaction();
+// ... more rawQuery calls ...
+$db->commit();   // or $db->rollback(){% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Seeds</h3>
+<p>Demo users of the skeleton (refuses production, asks you to type the database name to confirm):</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/seed.php{% endverbatim %}{% endapply %}</code></pre>
+<p>Your own seed data: a class with a <code>run()</code> method, in the <code>App\</code> namespace so Composer already loads it.</p>
+{{ doc.file('App/Seeders/OrderSeeder.php', 'new file; create the <code>App/Seeders/</code> folder') }}
+<pre><code>{% apply escape %}{% verbatim %}<?php
+
+declare(strict_types=1);
+
+namespace App\Seeders;
+
+use App\Models\Order;
+
+final class OrderSeeder
+{
+    public function run(): void
+    {
+        Order::create(['user_id' => 1, 'qty' => 3]);
+    }
+}{% endverbatim %}{% endapply %}</code></pre>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen db:seed --class="App\Seeders\OrderSeeder"{% endverbatim %}{% endapply %}</code></pre>
+<p>Without <code>--class</code>, <code>db:seed</code> looks for <code>Database\Seeders\DatabaseSeeder</code>, which the skeleton does not have.</p>
+
+<h3>Multitenancy</h3>
+<p>Multi-company apps: each tenant model has an <code>empresa_id</code> column, and every query is scoped to the current company; a query without a company set throws.</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen make:model Order --tenant      # adds the BelongsToTenant trait
+php bin/engeen tenancy:audit                  # models with the column but without the trait{% endverbatim %}{% endapply %}</code></pre>
+{{ doc.file('App/Middlewares/*.php or App/Controllers/*.php', 'once per request, before reading tenant models (e.g. in a middleware after <code>auth</code>), with the company of the logged-in user') }}
+<pre><code>{% apply escape %}{% verbatim %}\Exhaust\Tenancy\Tenant::set($user->empresa_id);
+Order::all();                    // WHERE orders.empresa_id = <current>{% endverbatim %}{% endapply %}</code></pre>

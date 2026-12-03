@@ -74,7 +74,6 @@ class Wellcome extends Controller
             context: [
                 "app_info" => app()->conf->website->app_info,
                 "user" => $user,
-                "app" => app()->request,
             ]
         );
 

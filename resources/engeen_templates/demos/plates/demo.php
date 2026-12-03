@@ -1,19 +1,11 @@
-<div class="container py-5">
-    <!-- Párrafo -->
-    <p class="mb-4">
-    Este es un ejemplo de párrafo con clases de Bootstrap. El contenido está dentro de un <code>.container</code> para mantener márgenes adecuados.
-    </p>
-
-    <!-- Alerta -->
-    <div class="alert alert-warning" role="alert">
-    Atención: este es un mensaje de alerta en color amarillo (warning).
-    </div>
-
-    <!-- Lista sin orden -->
-    <h5 class="mt-4">Listado de ítems</h5>
-    <ul class="list-group">
-    <li class="list-group-item">Primer ítem</li>
-    <li class="list-group-item">Segundo ítem</li>
-    <li class="list-group-item">Tercer ítem</li>
+<?php /* Plates: plain PHP; $this->e() escapes. Name: 'framework::demos/plates/demo' */ ?>
+<div class="card-body">
+    <h5 class="card-title"><?= $this->e($title) ?></h5>
+    <ul class="mb-2">
+        <?php foreach ($items as $i => $item): ?>
+            <li><?= $i + 1 ?>. <?= $this->e($item) ?></li>
+        <?php endforeach ?>
     </ul>
+    <p class="mb-1">Escaped input: <code><?= $this->e($userInput) ?></code></p>
+    <?php if ($showTip): ?><p class="text-muted small mb-0">Tip: <?= $this->e($tip) ?></p><?php endif ?>
 </div>

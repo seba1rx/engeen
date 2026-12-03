@@ -1,0 +1,99 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<p>
+    <code>app()-&gt;render($name, $context)</code> renders with the engine set in <code>template_engine.use</code> of
+    <code>config/config.php</code> (here: <strong>{{ engine }}</strong>). Templates are searched in
+    <code>resources/templates/</code> (yours) first, then in <code>resources/engeen_templates/</code> (the skeleton).
+    <code>$name</code> is the path relative to those folders.
+</p>
+{{ doc.file('config/config.php', 'the <code>"template_engine"</code> key of the returned array (already present; shown for reference)') }}
+<pre><code>{% apply escape %}{% verbatim %}"template_engine" => [
+    "use" => "twig",                                   // twig | blade | smarty | plates | piston
+    "configuration" => [
+        "pathToTemplates" => "/resources/templates/",
+        "pathToFrameworkTemplates" => "/resources/engeen_templates/",
+        "pathToCompilation" => "/storage/templates_compile/",
+        "pathToCache" => "/storage/templates_cache/",
+        "options" => ["debug" => false, "strict_variables" => true],   // Twig options
+        "shouldMinifyOutput" => false,
+    ],
+    "default" => ["main" => "/landing/landing.html.twig"],             // the shell
+],{% endverbatim %}{% endapply %}</code></pre>
+<p>Compiled templates are kept in <code>storage/templates_compile/</code>. With <code>APP_ENV</code> other than <code>production</code> (<code>composer create-project</code> writes <code>APP_ENV=local</code> in <code>.env</code>; <strong>without a <code>.env</code>, as in a fresh <code>git clone</code>, the app counts as production</strong>: copy <code>.env.example</code> to <code>.env</code>), Twig recompiles a template you edit on the next request (<code>auto_reload</code> in <code>config/templating/twig.php</code>). In production it does not: empty <code>storage/templates_compile/</code> on every deploy (see <a href="#deploy">Going to production</a>).</p>
+
+<p>Each engine is built in its own file of <code>config/templating/</code> (<code>twig.php</code>, <code>blade.php</code>, <code>smarty.php</code>, <code>plates.php</code>, <code>piston.php</code>): that is where you add Twig functions and globals, Smarty plugins, Blade directives or Plates folders. Example, a Twig function:</p>
+{{ doc.file('config/templating/twig.php', 'before the last line <code>return $twig;</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}$twig->addFunction(new \Twig\TwigFunction('money', fn (float $n): string => '$' . number_format($n, 0, ',', '.')));{% endverbatim %}{% endapply %}</code></pre>
+{{ doc.file('resources/templates/<folder>/<view>.html.twig', 'any Twig view; <code>order</code> is a variable you passed in <code>app()-&gt;render(..., [\'order\' =&gt; $order])</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}Total: {{ money(order.total) }}{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Live demo: the same data, five engines</h3>
+<p>
+    The main engine stays Twig, and any view can be rendered with another engine through its facade. The buttons call
+    <code>GET /documentation/engines/{engine}</code> (<code>App\Controllers\Documentation::engineDemo</code>). The
+    context contains <code>&lt;script&gt;alert("xss")&lt;/script&gt;</code> to show each engine's escaping.
+</p>
+<div class="btn-group mb-2" role="group" aria-label="Template engines">
+    {% for e in engines %}
+        <button type="button" class="btn btn-outline-primary" data-engine="{{ e }}" onclick="engineDemo('{{ e }}')">{{ e|capitalize }}</button>
+    {% endfor %}
+</div>
+<div class="card mb-3"><div id="engine_demo"><div class="card-body text-muted">Choose an engine.</div></div></div>
+<p>How to call each engine:</p>
+{{ doc.file('App/Controllers/*.php', 'inside an action. The <code>use</code> line goes below the <code>namespace</code> line of the file. <code>$context</code> is the array of variables for the view. The real example is <code>App/Controllers/Documentation.php</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}use Exhaust\Facades\Templating\{BladeFacade, PistonFacade, PlatesFacade, SmartyFacade, TwigFacade};
+
+$html = app()->render('demos/twig/demo.html.twig', $context);                    // the configured engine (Twig)
+$html = (new BladeFacade())->render('demos.blade.demo', $context);              // dot notation, file *.blade.php
+$html = (new SmartyFacade())->render('demos/smarty/demo.tpl', $context);
+$html = (new PlatesFacade())->render('framework::demos/plates/demo', $context); // framework:: = resources/engeen_templates/, no .php
+$html = (new PistonFacade())->render('demos/piston/demo.php', $context);{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Syntax of each engine</h3>
+<table class="table table-sm table-bordered">
+    <thead><tr><th>Engine</th><th>File</th><th>Print (escaped)</th><th>Print raw HTML</th><th>Loop / condition</th></tr></thead>
+    <tbody>
+        <tr><td>Twig (recommended)</td><td><code>*.html.twig</code></td><td><code>{{ '{{ x }}' }}</code></td><td><code>{{ '{{ x|raw }}' }}</code></td><td><code>{{ '{% for i in items %}' }}</code>, <code>{{ '{% if %}' }}</code></td></tr>
+        <tr><td>Blade</td><td><code>*.blade.php</code></td><td><code>{{ '{{ $x }}' }}</code></td><td><code>{{ '{!! $x !!}' }}</code></td><td><code>@foreach</code>, <code>@if</code></td></tr>
+        <tr><td>Smarty</td><td><code>*.tpl</code></td><td><code>{{ '{$x|escape}' }}</code> (not by default)</td><td><code>{{ '{$x}' }}</code></td><td><code>{{ '{foreach $items as $i}' }}</code>, <code>{{ '{if}' }}</code></td></tr>
+        <tr><td>Plates</td><td><code>*.php</code></td><td><code>&lt;?= $this-&gt;e($x) ?&gt;</code></td><td><code>&lt;?= $x ?&gt;</code></td><td>PHP <code>foreach</code> / <code>if</code></td></tr>
+        <tr><td>Piston (built in, not for production)</td><td><code>*.php</code></td><td><code>htmlspecialchars()</code> yourself</td><td><code>&lt;?= $x ?&gt;</code></td><td>PHP</td></tr>
+    </tbody>
+</table>
+<p>The demo templates, complete (each one is a real file of the project):</p>
+{% for e, file in {
+    'twig': 'demos/twig/demo.html.twig',
+    'blade': 'demos/blade/demo.blade.php',
+    'smarty': 'demos/smarty/demo.tpl',
+    'plates': 'demos/plates/demo.php',
+    'piston': 'demos/piston/demo.php',
+} %}
+    <details class="mb-2">
+        <summary>{{ e|capitalize }}</summary>
+        {{ doc.file('resources/engeen_templates/' ~ file, 'full content') }}
+        <pre><code>{{ source(file)|e }}</code></pre>
+    </details>
+{% endfor %}
+
+<h3>Switching the main engine</h3>
+<p>
+    Changing <code>"use"</code> in <code>config/config.php</code> renders <em>every</em> view (and the shell) with that
+    engine, and the skeleton's views are Twig. To switch, all of these:
+</p>
+<ol>
+    <li>Rewrite in the new engine the full pages of <code>resources/engeen_templates/</code>: <code>landing/landing.html.twig</code>,
+        <code>landing/documentation.html.twig</code> (and <code>docs/*</code>), <code>login/login.html.twig</code>,
+        <code>main/starter.html.twig</code>, <code>partials/head.html.twig</code> and <code>partials/public_nav.html.twig</code>,
+        and the fragments <code>main/user_profile.html.twig</code> and <code>user/show.html.twig</code>.</li>
+    <li>Change the template names in the controllers that render them (<code>App/Controllers/Wellcome.php</code>,
+        <code>UserController.php</code>, <code>Documentation.php</code>).</li>
+    <li>Point <code>"default" =&gt; ["main" =&gt; ...]</code> in <code>config/config.php</code> at the new shell.</li>
+    <li>Print the CSRF meta tag in the head of the new pages with <code>&lt;?= \Exhaust\Security\Csrf::metaTag() ?&gt;</code>
+        (or the engine's equivalent); Twig gets it from the <code>csrf_meta()</code> function of <code>config/templating/twig.php</code>.</li>
+</ol>
+
+<h3>Rules for views</h3>
+<ul>
+    <li>Full pages include <code>{{ "{% include 'partials/head.html.twig' %}" }}</code> inside <code>&lt;head&gt;</code> (assets with absolute paths, CSRF meta).</li>
+    <li>Fragments (for <code>Commands::html</code>) are plain HTML, no <code>&lt;html&gt;</code>.</li>
+    <li>Never pass <code>app()</code>, <code>app()-&gt;request</code> or <code>conf()</code> to a view: the configuration holds the database and mail passwords.</li>
+</ul>

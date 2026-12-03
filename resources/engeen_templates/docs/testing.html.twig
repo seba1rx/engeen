@@ -1,0 +1,41 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<p>The tests use only a MySQL database named <code>engeen_test</code>; they drop and migrate its tables and refuse any other name. Create it once (empty) and give its credentials in the terminal environment:</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}export TEST_DB_HOST=127.0.0.1 TEST_DB_USERNAME=root TEST_DB_PASSWORD=password   # your MySQL user for engeen_test
+composer test                                   # PHPUnit: real HTTP requests against php -S
+npm install && npx playwright install chromium  # once
+npx playwright test                             # the app in Chromium: routes, flows, JS errors, missing assets{% endverbatim %}{% endapply %}</code></pre>
+<ul>
+    <li><code>tests/WithoutDatabaseTest.php</code> and the Playwright project <code>no-db</code> need no MySQL.</li>
+    <li>A test skipped because MySQL or the network is down means <strong>not verified</strong>.</li>
+</ul>
+<p>A test of your own page (it starts the app with <code>php -S</code> and logs in as <code>alice@engeen.test</code>, a user created by <code>tests/Support/prepare_db.php</code>):</p>
+{{ doc.file('tests/OrdersTest.php', 'new file; the helpers (<code>fetch</code>, <code>navigate</code>, <code>login</code>) are in <code>tests/Support/ServerTestCase.php</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}<?php
+
+declare(strict_types=1);
+
+namespace tests;
+
+use tests\Support\ServerTestCase;
+
+final class OrdersTest extends ServerTestCase
+{
+    public function test_guests_can_not_list_orders(): void
+    {
+        $this->assertSame(401, $this->fetch('GET', '/orders')->status);
+    }
+
+    public function test_a_user_sees_the_orders(): void
+    {
+        $session = $this->login();
+        $r = $this->fetch('GET', '/orders', session: $session);
+        $this->assertSame(200, $r->status);
+        $this->assertArrayHasKey('html', $r->json());
+    }
+}{% endverbatim %}{% endapply %}</code></pre>
+<p>Browser tests go in <code>tests/e2e/*.spec.ts</code> (Playwright); use <code>watch(page)</code> of <code>tests/e2e/watch.ts</code> to fail on JS errors and missing assets.</p>
+<p>
+    exhaust also ships <code>Exhaust\Testing\InteractsWithHttp</code> (in-process requests),
+    <code>InteractsWithDatabase</code>, <code>Queue::fake()</code> and <code>Http::fake()</code>.
+</p>

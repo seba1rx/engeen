@@ -20,7 +20,7 @@ class NotFound
             type: 'error',
             options: Commands::dialogBuilder(
                 icon: 'error',
-                title: 'Not found',
+                title: 'Not Found',
                 text: 'The page you asked for does not exist',
             ),
         );

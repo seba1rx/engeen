@@ -37,7 +37,7 @@ final class ConsoleAndHealthTest extends ServerTestCase
 
         $this->assertSame(0, $code, $out);
         $this->assertMatchesRegularExpression('/POST\s+\|\s+\/logout\s+\|.*csrf/', $out);
-        $this->assertMatchesRegularExpression('/GET\s+\|\s+\/start\s+\|.*\|\s+auth, credentials, csrf\s+\|/', $out);
+        $this->assertMatchesRegularExpression('/GET\s+\|\s+\/start\s+\|.*\|\s+auth, credentials:App\\\\Models\\\\User::currentCredentialVersion, csrf\s+\|/', $out);
         $this->assertDoesNotMatchRegularExpression('/GET\s+\|\s+\/logout/', $out, 'logout must be POST');
     }
 

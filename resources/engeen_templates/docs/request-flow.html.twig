@@ -1,0 +1,36 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<p>
+    Exhaust is built around <strong>commands</strong>: a controller does not print HTML, it queues instructions
+    (<em>put this HTML in #content_section</em>, <em>show this dialog</em>) that <code>engeen.js</code> runs in the
+    browser.
+</p>
+{{ doc.other('Diagram', 'not code') }}
+<pre><code>{% apply escape %}{% verbatim %}Browser ──fetch (X-Requested-With: fetch)──▶ route ──▶ middlewares ──▶ controller
+   ▲                                                                       │
+   └──────────── JSON commands {"html": {...}, "dialog": {...}} ◀──────────┘{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Route types</h3>
+<table class="table table-sm table-bordered">
+    <thead><tr><th>Type</th><th>Browser navigation (typing the URL, F5)</th><th>fetch / XHR</th><th>Errors</th></tr></thead>
+    <tbody>
+        <tr><td><code>spa</code> (default)</td><td><strong>always the shell</strong> (the landing); the controller is NOT run</td><td>controller and middlewares, JSON commands</td><td>dialog (fetch), HTML curtain (browser)</td></tr>
+        <tr><td><code>api</code></td><td>controller</td><td>controller</td><td>JSON <code>{error, code, request_id}</code></td></tr>
+        <tr><td><code>raw</code></td><td>controller</td><td>controller</td><td>text (JSON if asked)</td></tr>
+    </tbody>
+</table>
+<p>
+    Why the shell: a browser navigation never receives protected content, because the middlewares only run on the fetch
+    the shell makes. The shell (<code>public/assets/app/shell.js</code>) asks for the view of the current URL; a 401
+    sends the user to <code>/login</code>. A page that must answer its own HTML to a plain browser GET (a printable
+    invoice, an export) is a <code>raw</code> route (see <a href="#routing">routing</a>).
+</p>
+
+<h3>Life of a request (files involved, in order)</h3>
+<ol>
+    <li><code>public/index.php</code>: defines <code>APP_ROOT</code> and loads <code>bootstrap.php</code>.</li>
+    <li><code>bootstrap.php</code> (project root): <code>.env</code> (optional), <code>config/config.php</code>,
+        middleware aliases, <code>config/eloquent.php</code> (only with <code>DB_DATABASE</code>), error reporting,
+        the session (<code>ExhaustSessionAdmin::activateSession()</code>) and the security headers.</li>
+    <li><code>app()-&gt;run()</code> (back in <code>public/index.php</code>): routing with <code>config/routes.php</code>,
+        route middlewares (<code>App/Middlewares/</code>), the controller (<code>App/Controllers/</code>), the response.</li>
+</ol>

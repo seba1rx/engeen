@@ -6,3 +6,6 @@ storage/cache/*
 storage/templates_compile/*
 storage/templates_cache/*
 tests
+node_modules
+test-results
+playwright-report

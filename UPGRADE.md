@@ -2,6 +2,21 @@
 
 `composer update` only updates `vendor/`. **Your copies of controllers, middlewares, routes, templates and config are not touched**: apply these changes by hand. The reference for each file is this repository.
 
+## 1.2 → unreleased
+
+- [ ] `composer require seba1rx/exhaust:^1.4.0 seba1rx/sessionadmin:^3.0.5`, then `php bin/publish-assets.php` (new `engeen.js` and SweetAlert2 driver: toasts stay on screen, the `echo` command, timer dialogs). Read `vendor/seba1rx/exhaust/UPGRADE.md`, sections "1.3.1 → 1.3.2" (`ZipTool` and `TextFileTool` write under `storage/`), "1.3.2 → 1.3.3" (`MinifyTool` keeps line breaks, `CastingTool` follows the payload rules, `/ready` hides exception text) and "1.3.3 → 1.4.0" (the timer callback of a dialog also runs when it is closed early).
+- [ ] `credentials` is built into exhaust 1.4.0: in `config/routes.php` write `'credentials:App\Models\User::currentCredentialVersion'` instead of `'credentials'`, remove `Pipeline::alias('credentials', ...)` from `bootstrap.php` and delete `App/Middlewares/RequireCurrentCredentials.php`. `User::currentCredentialVersion()` takes `int|string` (the session id).
+- [ ] `public/assets/app/shell.js`: copy it (`engeen.js` renders `echo` now; the shell's own `renderDocument` is gone).
+- [ ] Session cookie: in `bootstrap.php` remove `ini_set("session.cookie_samesite", "Lax");` and pass `'secure' => $app->conf->session->secure ?? null, 'sameSite' => $app->conf->session->sameSite ?? 'Lax', 'trustedProxies' => ...` to `new ExhaustSessionAdmin([...])` (copy the block). Add `'secure' => null, 'sameSite' => 'Lax',` to `"session"` in `config/config.php`. Behind a TLS proxy, list it in `TRUSTED_PROXIES`.
+- [ ] Replace `Commands::script("setTimeout(() => Engeen.popToast...))")` with `Commands::toast('success', ['title' => ...])`. A dialog opened with `Swal.fire()` inside `Commands::script()` is closed at once: use `Commands::dialog()` (with `timer` for a timed one), as `Authenticate` does now for "Logged in!" (copy it: no `setTimeout` fallback, the timer callback runs however the dialog closes).
+- [ ] `UserController::edit`: copy the 404 for an id that is not a positive integer or a user that does not exist. `login.html.twig`: copy `attemptLogin()` (one login at a time).
+- [ ] Maintenance mode works with Twig now (`app()->enMantencion()` in `public/index.php`); `maintainance.html`/`construction.html` are run as PHP files.
+- [ ] `config/config.php`: `"request" => ["csrf" => true, ...]`. Every page that sends a non-GET request must print `{{ csrf_meta() }}` in its `<head>` (the shell, `login.html.twig` and `starter.html.twig` already do); scripts and clients that POST to `spa` routes without `engeen.js` must send the `X-CSRF-Token` header, or get 419. Guest data in `$_SESSION` (a cart) now survives between requests.
+- [ ] **Security:** no view may receive `app()` or `app()->request` (`App::$conf` is public and holds the DB and mail passwords). Remove `"app" => app()` from `UserController::edit` and `"app" => app()->request` from `Wellcome::showStartPage`, and the `{{ app|json_encode }}` dumps from `user/show.html.twig` and `main/starter.html.twig`.
+- [ ] Copy `public/assets/libraries/` (Bootstrap 5.0.2, SweetAlert2 11.26.26), `public/assets/app/` (`shell.js`, `app.css`) and `resources/engeen_templates/partials/`. Replace the shell script of `landing.html.twig` with `EngeenShell.boot();` and include `partials/head.html.twig` in every full-page view (or keep your own theme, loaded with absolute paths).
+- [ ] `bootstrap.php`: `Env::load(APP_ROOT)` without `required`, and `config/eloquent.php` only `if (\App\Support\Database::isConfigured())`. Copy `App/Support/Database.php` and the "Database not configured" branch of `Authenticate`.
+- [ ] `config/templating/twig.php`: add `'auto_reload' => !\Exhaust\Config\Env::isProduction(),` to the `\Twig\Environment` options, so edited views are recompiled outside production. In production, empty `storage/templates_compile/` on every deploy.
+
 ## 1.1 → 1.2 (exhaust 1.3)
 
 Read `vendor/seba1rx/exhaust/UPGRADE.md`, section "1.2 → 1.3", first: tenancy writes that used to run now throw, the `error_log` line names the short class, JSON list bodies are no longer merged into the payload.
@@ -10,7 +25,7 @@ Read `vendor/seba1rx/exhaust/UPGRADE.md`, section "1.2 → 1.3", first: tenancy 
 - [ ] `php bin/engeen migrate`: adds `users.credential_version`. If you replaced the demo login, add an equivalent column to your user table.
 - [ ] `App/Controllers/Authentication/Authenticate.php` (or your own login): `Request::rawString()` instead of `RawInput` (deleted); `LoginThrottle` counted before the password check (429 with `retryAfter()`); `CredentialVersion::remember()` after `createUserSession()`; `$attempt->succeeded()` at the end. Remove `throttle:5,60` from `POST /login`.
 - [ ] `App/Models/User.php`: `Password::verify()`/`hash()`/`needsRehash()` instead of `password_verify`/`password_hash`; select `credential_version`; `currentCredentialVersion()` and `changePassword()`. Same in `bin/seed.php`. Passwords over 72 bytes now fail: validate the length in forms with `Password::tooLong()`.
-- [ ] Add `App/Middlewares/RequireCurrentCredentials.php` and its alias in `bootstrap.php`: `Pipeline::alias('credentials', ...)`.
+- [ ] Add `App/Middlewares/RequireCurrentCredentials.php` and its alias in `bootstrap.php`: `Pipeline::alias('credentials', ...)`. (Going on to the next version? Skip it: with exhaust 1.4.0 `credentials` is built in, see the section above.)
 - [ ] `config/routes.php`: authenticated routes in `->group(['middleware' => ['auth', 'credentials', 'csrf'], 'no_store' => true], ...)`; `->middleware('csrf')` on `POST /logout`.
 - [ ] CSRF: add the `csrf_meta()` function to `config/templating/twig.php` and `{{ csrf_meta() }}` to the `<head>` of the shell (`landing.html.twig`), `login.html.twig` and `starter.html.twig`. Keep `request.csrf => false` (see CHANGELOG, Known issues).
 - [ ] `config/config.php`: `request.csrf`, `request.trusted_proxies` (`TRUSTED_PROXIES` in `.env`). Behind a load balancer, list it, or every user shares its IP in the throttles.

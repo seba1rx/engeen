@@ -6,8 +6,9 @@ defined('APP_ROOT') || define('APP_ROOT', realpath(__DIR__));
 
 require_once APP_ROOT . '/vendor/autoload.php';
 
-// .env (and the process environment): fails early listing what is missing
-\Exhaust\Config\Env::load(APP_ROOT, required: ['DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD']);
+// .env (and the process environment). Optional: without DB_* the app still boots
+// (landing, documentation, login form, /health); data routes need a database.
+\Exhaust\Config\Env::load(APP_ROOT);
 
 include APP_ROOT . '/vendor/seba1rx/exhaust/src/Exceptions/handler.php';
 
@@ -37,14 +38,17 @@ function conf(): object
 
 // route middleware aliases (here, not in routes.php: route:cache skips routes.php)
 \Exhaust\Http\Pipeline::alias('auth', \App\Middlewares\RequireAuth::class);
-\Exhaust\Http\Pipeline::alias('credentials', \App\Middlewares\RequireCurrentCredentials::class);
 
 $app = app();
 $app->loadConfiguration($conf);
 
 $isCLI = PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg';
 
-include APP_ROOT . '/config/eloquent.php';
+// Eloquent only with a database configured (DB_DATABASE): without it /ready has no
+// database to check and the demo login answers 503 "Database not configured".
+if (\App\Support\Database::isConfigured()) {
+    include APP_ROOT . '/config/eloquent.php';
+}
 
 date_default_timezone_set(env("APP_TIMEZONE", "America/Santiago"));
 
@@ -67,11 +71,15 @@ if ($isCLI) {
     // cookie and take these parameters from PHP. Do not call setcookie()/header() for it.
     ini_set("session.use_strict_mode", "1");
     ini_set("session.use_only_cookies", "1");
-    ini_set("session.cookie_samesite", "Lax");
-    // ini_set("session.cookie_secure", "1"); // sessionadmin sets Secure by itself under HTTPS
 
+    // Cookie options (config/config.php "session"): Secure and SameSite are decided by
+    // sessionadmin (^3.0.5). Secure: the request is HTTPS, or a proxy listed in
+    // request.trusted_proxies (TRUSTED_PROXIES) sent X-Forwarded-Proto: https.
     $engineSessionAdmin = new \Exhaust\Session\ExhaustSessionAdmin([
         'sessionLifetime' => $app->conf->session->sessionLifetime,
+        'secure' => $app->conf->session->secure ?? null,
+        'sameSite' => $app->conf->session->sameSite ?? 'Lax',
+        'trustedProxies' => array_values(array_filter((array) config('request.trusted_proxies', []), 'is_string')),
     ]);
     $engineSessionAdmin->activateSession();
     $app->sessionManager = $engineSessionAdmin;

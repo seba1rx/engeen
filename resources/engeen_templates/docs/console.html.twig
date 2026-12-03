@@ -1,0 +1,95 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<p>All commands run with <code>php bin/engeen ...</code>. <code>php bin/engeen list</code> shows them, and <code>php bin/engeen help &lt;command&gt;</code> explains one.</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen list
+php bin/engeen make:controller Name [--api]       # App/Controllers/Name.php
+php bin/engeen make:model Name [--tenant]         # App/Models/Name.php
+php bin/engeen make:middleware Name               # App/Middlewares/Name.php
+php bin/engeen make:command Name                  # App/Console/Commands/Name.php
+php bin/engeen make:job Name                      # App/Jobs/Name.php
+php bin/engeen make:migration name [--create=table]   # database/migrations/<timestamp>_name.php
+php bin/engeen migrate | migrate:status | migrate:rollback [--step=N]
+php bin/engeen db:seed --class="App\Seeders\Name"
+php bin/engeen route:list | route:check | route:cache | route:clear
+php bin/engeen config:cache | config:clear      # no effect in this skeleton: see Configuration
+php bin/engeen queue:table | queue:work | queue:failed | queue:retry <id|all> | queue:forget <id> | queue:flush
+php bin/engeen schedule:list | schedule:run | schedule:work
+php bin/engeen tenancy:audit{% endverbatim %}{% endapply %}</code></pre>
+
+<h3>Your own command</h3>
+<p><strong>1.</strong> Create it.</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen make:command PurgeCarts{% endverbatim %}{% endapply %}</code></pre>
+<p><strong>2.</strong> Give it a name and write what it does.</p>
+{{ doc.file('App/Console/Commands/PurgeCarts.php', 'created by the command above; replace its content with this') }}
+<pre><code>{% apply escape %}{% verbatim %}<?php
+
+declare(strict_types=1);
+
+namespace App\Console\Commands;
+
+use Exhaust\Console\Command;
+
+final class PurgeCarts extends Command
+{
+    public string $signature = 'carts:purge';            // the name you type
+    public string $description = 'Deletes carts older than a day';
+
+    protected function handle(): int
+    {
+        // ... delete old carts ...
+        $this->info('Carts purged');
+        return self::SUCCESS;
+    }
+}{% endverbatim %}{% endapply %}</code></pre>
+<p><strong>3.</strong> Register it.</p>
+{{ doc.file('config/console.php', 'the <code>\'commands\'</code> list of the returned array') }}
+<pre><code>{% apply escape %}{% verbatim %}    'commands' => [
+        App\Console\Commands\PurgeCarts::class,
+    ],{% endverbatim %}{% endapply %}</code></pre>
+<p><strong>4.</strong> Run it: <code>php bin/engeen carts:purge</code> (terminal, project root).</p>
+
+<h3>Scheduler</h3>
+{{ doc.file('config/console.php', 'inside the existing <code>\'schedule\' =&gt; function (Schedule $schedule): void { ... }</code>, replacing its commented example lines. <code>carts:purge</code> is the command above; <code>App\\Jobs\\SendWelcomeEmail</code> is the job of the next section') }}
+<pre><code>{% apply escape %}{% verbatim %}        $schedule->command('carts:purge')->dailyAt('03:00')->withoutOverlapping();
+        $schedule->job(new App\Jobs\SendWelcomeEmail(1))->hourly();{% endverbatim %}{% endapply %}</code></pre>
+<p>Then the server must run the scheduler every minute. Add this line to the crontab of the user that runs PHP:</p>
+{{ doc.terminal('on the server: <code>crontab -e</code>, then add the line (replace <code>/path/to/my-project</code> with the absolute path of the project)') }}
+<pre><code>{% apply escape %}{% verbatim %}* * * * * cd /path/to/my-project && php bin/engeen schedule:run >> /dev/null 2>&1{% endverbatim %}{% endapply %}</code></pre>
+<p>In a container, run <code>php bin/engeen schedule:work</code> as a process instead.</p>
+
+<h3>Queues</h3>
+<p><strong>1.</strong> Create the tables (once) and the job.</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen queue:table      # writes a migration for jobs, failed_jobs, idempotency_keys and audit_events
+php bin/engeen migrate
+php bin/engeen make:job SendWelcomeEmail{% endverbatim %}{% endapply %}</code></pre>
+<p><strong>2.</strong> Write the job.</p>
+{{ doc.file('App/Jobs/SendWelcomeEmail.php', 'created by the command above; replace its content with this') }}
+<pre><code>{% apply escape %}{% verbatim %}<?php
+
+declare(strict_types=1);
+
+namespace App\Jobs;
+
+use Exhaust\Queue\Job;
+
+final class SendWelcomeEmail extends Job
+{
+    public int $tries = 5;                          // then it goes to failed_jobs
+
+    public function __construct(public readonly int $userId)
+    {
+    }
+
+    public function handle(): void
+    {
+        // ... send the email (see Tools > Mail) ...
+    }
+}{% endverbatim %}{% endapply %}</code></pre>
+<p><strong>3.</strong> Push it from your code.</p>
+{{ doc.file('App/Controllers/*.php', 'inside an action, e.g. after creating the user') }}
+<pre><code>{% apply escape %}{% verbatim %}\Exhaust\Queue\Queue::push(new \App\Jobs\SendWelcomeEmail($user->id));{% endverbatim %}{% endapply %}</code></pre>
+<p><strong>4.</strong> Keep a worker running (as a service: systemd, supervisor or a container process):</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen queue:work --queue=default{% endverbatim %}{% endapply %}</code></pre>

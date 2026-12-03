@@ -57,12 +57,29 @@ final class ProtectedRoutesTest extends ServerTestCase
         $this->assertSame(200, $this->fetch('GET', '/profile', session: $session)->status);
     }
 
+    public function test_editing_a_user_that_does_not_exist_is_a_404(): void
+    {
+        $session = $this->login();
+
+        $this->assertSame(200, $this->fetch('GET', '/users/1/edit', session: $session)->status);
+        foreach (['/users/abc/edit', '/users/0/edit', '/users/-1/edit', '/users/01/edit', '/users/1.5/edit', '/users/999999/edit'] as $path) {
+            $r = $this->fetch('GET', $path, session: $session);
+            $this->assertSame(404, $r->status, $path);
+            $this->assertStringNotContainsString('Edit user', $r->body, $path);
+        }
+    }
+
     public function test_the_shell_is_public_and_loads_the_requested_view_by_fetch(): void
     {
         $r = $this->navigate('/login');
 
         $this->assertSame(200, $r->status);
         $this->assertStringContainsString('engeen.js', $r->body);
-        $this->assertStringContainsString('X-Requested-With', $r->body);
+        // the fetch of the view lives in the shell script: the page loads it and boots it
+        $this->assertStringContainsString('/assets/app/shell.js', $r->body);
+        $this->assertStringContainsString('EngeenShell.boot()', $r->body);
+        $shell = $this->request('GET', '/assets/app/shell.js');
+        $this->assertSame(200, $shell->status);
+        $this->assertStringContainsString('X-Requested-With', $shell->body);
     }
 }

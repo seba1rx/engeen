@@ -13,3 +13,8 @@ composer.lock
 .env
 storage/cache/*
 !storage/cache/.gitkeep
+
+# Playwright
+node_modules/
+test-results/
+playwright-report/

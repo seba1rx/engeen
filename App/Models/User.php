@@ -113,10 +113,16 @@ class User extends Model
 
     /**
      * The user's credential version now (null when the user no longer exists).
+     *
+     * The `credentials` middleware calls it with the session's user id:
+     * 'credentials:App\Models\User::currentCredentialVersion' in config/routes.php.
+     *
+     * @param int|string $id user id as stored in the session
+     * @return int|null
      */
-    public static function currentCredentialVersion(int $id): ?int
+    public static function currentCredentialVersion(int|string $id): ?int
     {
-        $version = self::query()->whereKey($id)->value('credential_version');
+        $version = self::query()->whereKey((int) $id)->value('credential_version');
 
         return $version === null ? null : (int) $version;
     }
