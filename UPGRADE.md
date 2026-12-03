@@ -2,7 +2,7 @@
 
 `composer update` only updates `vendor/`. **Your copies of controllers, middlewares, routes, templates and config are not touched**: apply these changes by hand. The reference for each file is this repository.
 
-## 1.2 → unreleased
+## 1.2 → 1.3 (exhaust 1.4)
 
 - [ ] `composer require seba1rx/exhaust:^1.4.0 seba1rx/sessionadmin:^3.0.5`, then `php bin/publish-assets.php` (new `engeen.js` and SweetAlert2 driver: toasts stay on screen, the `echo` command, timer dialogs). Read `vendor/seba1rx/exhaust/UPGRADE.md`, sections "1.3.1 → 1.3.2" (`ZipTool` and `TextFileTool` write under `storage/`), "1.3.2 → 1.3.3" (`MinifyTool` keeps line breaks, `CastingTool` follows the payload rules, `/ready` hides exception text) and "1.3.3 → 1.4.0" (the timer callback of a dialog also runs when it is closed early).
 - [ ] `credentials` is built into exhaust 1.4.0: in `config/routes.php` write `'credentials:App\Models\User::currentCredentialVersion'` instead of `'credentials'`, remove `Pipeline::alias('credentials', ...)` from `bootstrap.php` and delete `App/Middlewares/RequireCurrentCredentials.php`. `User::currentCredentialVersion()` takes `int|string` (the session id).
