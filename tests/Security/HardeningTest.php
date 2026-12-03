@@ -54,6 +54,9 @@ final class HardeningTest extends ServerTestCase
         try {
             $r = $this->fetch('GET', '/profile', session: $session);
             $this->assertSame(401, $r->status);
+            // the dialog explains it and every way of closing it goes to /login
+            $this->assertStringContainsString('credentials changed', $r->json()['dialog']['error']['text'] ?? '');
+            $this->assertSame("Engeen.route('/login')", $r->json()['dialog']['error']['timer']['callback'] ?? null);
             $this->assertSame(401, $this->fetch('GET', '/profile', session: $session)->status, 'the outdated session must be terminated');
             // a new login works with the new version
             $this->assertSame(200, $this->fetch('GET', '/profile', session: $this->login())->status);

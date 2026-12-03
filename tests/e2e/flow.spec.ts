@@ -32,6 +32,18 @@ test('landing Login link shows the login form', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('wrong credentials keep the typed email after the dialog', async ({ page }) => {
+  needsDb();
+  const problems = watch(page);
+  await login(page, 'alice@engeen.test', 'nope');
+  await expect(page.getByText('Wrong credentials')).toBeVisible();
+  await expect(page.locator('.swal2-confirm')).not.toHaveText('Log in');
+  await page.waitForTimeout(6000);   // longer than the timer of a guard's 401 dialog
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.locator('#userEmail')).toHaveValue('alice@engeen.test');
+  expect(problems.filter((p) => !p.includes('401'))).toEqual([]);
+});
+
 test('wrong password shows an error and stays on the login form', async ({ page }) => {
   needsDb();
   const problems = watch(page);
@@ -214,4 +226,52 @@ test('a session older than the last password change goes to /login', async ({ pa
     sql(`UPDATE users SET credential_version = ${Number(before)} WHERE email = 'alice@engeen.test'`);
   }
   expect(problems.filter((p) => !p.includes('status of 401'))).toEqual([]);
+});
+test('inside the app, the 401 of an outdated session leads to /login however its dialog closes', async ({ page }) => {
+  needsDb();
+  for (const close of [
+    async () => page.keyboard.press('Escape'),
+    async () => page.locator('.swal2-confirm').click(),
+  ]) {
+    const problems = watch(page);
+    const before = sql("SELECT credential_version FROM users WHERE email = 'alice@engeen.test'");
+    await login(page);
+    await page.waitForURL('**/start');
+    sql("UPDATE users SET credential_version = credential_version + 1 WHERE email = 'alice@engeen.test'");
+    try {
+      await page.getByText('Profile').first().click();   // a fetch inside the app, not a navigation
+      await expect(page.getByText('The session ended because the credentials changed')).toBeVisible();
+      await close();
+      await page.waitForURL('**/login', { timeout: 3000 });
+      await expect(page.locator('#login_form')).toBeVisible();
+    } finally {
+      sql(`UPDATE users SET credential_version = ${Number(before)} WHERE email = 'alice@engeen.test'`);
+    }
+    // the refused fetch and the error log line exhaust sends with the dialog
+    expect(problems.filter((p) => !p.includes('status of 401') && !p.includes('ERROR  401 The session ended because the credentials changed'))).toEqual([]);
+  }
+});
+
+test('Escape on the logout dialog still goes to /login', async ({ page }) => {
+  needsDb();
+  const problems = watch(page);
+  await login(page);
+  await page.waitForURL('**/start');
+  await page.getByRole('link', { name: 'Logout' }).click();
+  await expect(page.getByText('Session terminated')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.waitForURL('**/login', { timeout: 3000 });
+  await expect(page.locator('#login_form')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('a logged-in user who opens /login lands on /start', async ({ page }) => {
+  needsDb();
+  const problems = watch(page);
+  await login(page);
+  await page.waitForURL('**/start');
+  await page.goto('/login');
+  await page.waitForURL('**/start', { timeout: 3000 });
+  await expect(page.getByRole('link', { name: 'Logout' })).toBeVisible();
+  expect(problems).toEqual([]);
 });

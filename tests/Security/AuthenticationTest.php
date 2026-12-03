@@ -27,6 +27,11 @@ final class AuthenticationTest extends ServerTestCase
         $this->assertStringNotContainsString('/start', $r->body);
         $this->assertSame([], $r->header('Location'));
         $this->assertNotSame(200, $this->fetch('GET', '/profile', session: $r->sessionId())->status);
+        // the 401 of the login attempt is not a guard's: its dialog keeps the form (no route to /login)
+        $dialog = $r->json()['dialog']['error'] ?? [];
+        $this->assertSame('Wrong credentials', $dialog['title'] ?? null);
+        $this->assertArrayNotHasKey('timer', $dialog);
+        $this->assertArrayNotHasKey('buttons', $dialog);
     }
 
     public function test_unknown_user_gets_the_same_answer_as_a_wrong_password(): void

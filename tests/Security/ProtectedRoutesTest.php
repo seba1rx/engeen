@@ -82,4 +82,41 @@ final class ProtectedRoutesTest extends ServerTestCase
         $this->assertSame(200, $shell->status);
         $this->assertStringContainsString('X-Requested-With', $shell->body);
     }
+
+    /**
+     * Inside the app (fetch), a 401 used to show a dialog whose Ok went nowhere: the user
+     * stayed on the protected page. Every way of closing it now goes to /login: its button,
+     * and the timer callback, which the SweetAlert2 driver runs on any other close.
+     */
+    #[DataProvider('protectedPaths')]
+    public function test_a_401_dialog_inside_the_app_leads_to_login(string $path): void
+    {
+        $dialog = $this->fetch('GET', $path)->json()['dialog']['error'] ?? [];
+
+        $this->assertSame("Engeen.route('/login')", $dialog['buttons']['confirm']['callback'] ?? null);
+        $this->assertSame("Engeen.route('/login')", $dialog['timer']['callback'] ?? null);
+        $this->assertNotEmpty($dialog['text'] ?? '', 'the explanation stays');
+    }
+
+    public function test_a_logged_in_user_opening_login_goes_to_start(): void
+    {
+        $session = $this->login();
+
+        $r = $this->fetch('GET', '/login', session: $session);
+        $this->assertSame(200, $r->status);
+        $this->assertArrayNotHasKey('echo', $r->json(), 'no login form for a logged-in user');
+        $this->assertStringContainsString("Engeen.route('/start')", $r->json()['script'] ?? '');
+
+        $guest = $this->fetch('GET', '/login');
+        $this->assertArrayHasKey('echo', $guest->json(), 'guests still get the form');
+    }
+
+    public function test_the_logout_dialog_leads_to_login_however_it_closes(): void
+    {
+        $session = $this->login();
+
+        $dialog = $this->fetch('POST', '/logout', session: $session)->json()['dialog']['info'] ?? [];
+        $this->assertSame("Engeen.route('/login')", $dialog['buttons']['confirm']['callback'] ?? null);
+        $this->assertSame("Engeen.route('/login')", $dialog['timer']['callback'] ?? null, 'Escape runs the timer callback');
+    }
 }

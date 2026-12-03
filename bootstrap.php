@@ -93,4 +93,6 @@ if ($isCLI) {
             'Referrer-Policy' => 'strict-origin-when-cross-origin',
         ]);
     });
+    // inside the app, the dialog of a 401 goes to /login however it is closed
+    $app->onResponse(new \App\Support\UnauthorizedLeadsToLogin());
 }

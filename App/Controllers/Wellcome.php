@@ -24,8 +24,22 @@ class Wellcome extends Controller
         return Commands::all();
     }
 
+    /**
+     * The login form; a user who is already logged in goes to the start page instead.
+     *
+     * /login has no `credentials` guard: an outdated session still counts as logged in here
+     * and is sent to /start, whose guard ends it (401, dialog to /login); the next /login
+     * then shows the form. One extra hop, no loop.
+     *
+     * @return array the commands: the form (echo), or the route to /start
+     */
     public function showLogin(): array
     {
+        if (AuthSession::isAuthenticated()) {
+            Commands::script("Engeen.route('/start')");
+            return Commands::all();
+        }
+
         $html_content = app()->render(
             'login/login.html.twig',
             [
@@ -57,6 +71,8 @@ class Wellcome extends Controller
                 'text' => 'Ok',
                 'callback' => "Engeen.route('/login')",
             ],
+            // Escape (or the time running out) runs this one: the page behind is no longer theirs
+            timer: ['time' => 5000, 'callback' => "Engeen.route('/login')"],
         );
         Commands::dialog(type: 'info', options: $dialog);
         return Commands::all();
