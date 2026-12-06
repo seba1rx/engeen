@@ -2,7 +2,7 @@
 
 > Opinionated SPA-oriented PHP skeleton on top of [Exhaust](vendor/seba1rx/exhaust/llms.txt) 1.3 and SessionAdmin 3. The browser requests views with `fetch`; controllers queue typed **Commands** (inject HTML, run a script, dialog...) that the `Engeen` JS client (`public/assets/js/engeen.js`) executes. API/webhook routes return plain JSON.
 
-PHP >= 8.4 · `seba1rx/exhaust ^1.4.0` · `seba1rx/sessionadmin ^3.0.5` · app code in namespace `App\` (PSR-4 from `App/`, capital A).
+PHP >= 8.4 · `seba1rx/exhaust ^1.4.1` · `seba1rx/sessionadmin ^3.0.5` · app code in namespace `App\` (PSR-4 from `App/`, capital A).
 
 This file documents the **app layer** (this repo). Read [`vendor/seba1rx/exhaust/llms.txt`](vendor/seba1rx/exhaust/llms.txt) for engine internals. Never edit `vendor/`: report engine bugs.
 

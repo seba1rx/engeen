@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 (2026-12-06)
+
+### Security
+
+- Requires `seba1rx/exhaust` ^1.4.1, which allows PHPMailer 7.4. Every PHPMailer 6.x release is affected by the advisories published on 2026-12-04 (header injection, STARTTLS buffer, IDN address injection, attachment names, `html2text()` ReDoS), fixed only in 7.4.0; with exhaust 1.4.0 Composer refused to install a fresh project. `composer update` installs PHPMailer 7.4.1.
 ## 1.3.0 (2026-12-03)
 
 ### Security

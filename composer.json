@@ -19,7 +19,7 @@
     ],
     "require": {
         "php": ">=8.4",
-        "seba1rx/exhaust": "^1.4.0",
+        "seba1rx/exhaust": "^1.4.1",
         "seba1rx/sessionadmin": "^3.0.5"
     },
     "require-dev": {
