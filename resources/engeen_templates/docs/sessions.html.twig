@@ -20,7 +20,9 @@
         'sameSite' => $app->conf->session->sameSite ?? 'Lax',
         'trustedProxies' => array_values(array_filter((array) config('request.trusted_proxies', []), 'is_string')),
     ]);
-    $engineSessionAdmin->activateSession();
+    if (\Exhaust\App::usesSession($app->request)) {   // not under request.api_prefixes
+        $engineSessionAdmin->activateSession();
+    }
     $app->sessionManager = $engineSessionAdmin;{% endverbatim %}{% endapply %}</code></pre>
 <p>More cookie and storage parameters, if you need them:</p>
 {{ doc.file('bootstrap.php', 'same block, below the line <code>ini_set("session.use_only_cookies", "1");</code> (they must run before <code>activateSession()</code>)') }}

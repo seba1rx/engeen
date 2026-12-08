@@ -81,7 +81,10 @@ if ($isCLI) {
         'sameSite' => $app->conf->session->sameSite ?? 'Lax',
         'trustedProxies' => array_values(array_filter((array) config('request.trusted_proxies', []), 'is_string')),
     ]);
-    $engineSessionAdmin->activateSession();
+    // not under request.api_prefixes: API clients get no session cookie
+    if (\Exhaust\App::usesSession($app->request)) {
+        $engineSessionAdmin->activateSession();
+    }
     $app->sessionManager = $engineSessionAdmin;
 
     // Headers on every answer, errors included. No CSP here: the bundled templates

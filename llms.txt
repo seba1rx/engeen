@@ -83,8 +83,8 @@ Put them in the group `['middleware' => ['auth', 'credentials:App\Models\User::c
 ### 4. Who is logged in
 `App\Support\AuthSession::isAuthenticated()` / `userId()`. Never read `$_SESSION` keys directly.
 
-### 5. Read secrets from a request
-`app()->request->rawString('field')` (string or null, exactly as sent) or `input('field')`. The cast payload turns `"123456"` into int, `"TRUE"` into bool, `"1.50"` into float: never use it for passwords, codes or tokens.
+### 5. Read a request; read secrets
+`app()->request`: `input('field', $default)`, `rawString('field')`, `routeParam('id')`, `json()`, `rawBody()`, `header('x-y')`, `bearerToken()`, `clientIp()`. For secrets use `rawString('field')` (string or null, exactly as sent) or `input('field')`. The cast payload turns `"123456"` into int, `"TRUE"` into bool, `"1.50"` into float: never use it for passwords, codes or tokens.
 
 ### 6. Login / logout / password change
 The shipped login is a DEMO: the implementer is expected to replace the credential logic (`User::checkCredentials()` / `Authenticate::verifyCredentials()`). Keep this contract when rewriting it:
@@ -101,10 +101,10 @@ Templates print `{{ csrf_meta() }}` in `<head>` (shell, login, starter already d
 `Commands::html/clear/echo/script/dialog/toast/log/header/includeScript/includeCss` (`Commands::toast('success', ['title' => 'Saved', 'duration' => 3000])` stays on screen; a dialog opened with `Swal.fire()` inside a `script` is closed by engeen.js when the commands end: use `Commands::dialog()`, with `timer: ['time' => 1000, 'callback' => "Engeen.route('/start')"]` for a timed one); `script()` accumulates (`replace: true` to overwrite); invalid commands (a dialog without `text`) throw → 500. `Commands::toResponse($status)` sends commands with a status. `Engeen.executeCommands()` is async; override `Engeen.request.onError(status, data)`.
 
 ### 9. JSON API group
-See the commented example at the end of `config/routes.php` (`'type' => 'api'`, `'middleware' => ['throttle:60,60', 'auth', 'credentials:App\Models\User::currentCredentialVersion']`, `'no_store' => true`). Return `Response::json(...)`; errors are `{error, code, request_id}`. `api`/`raw` routes are not checked by `request.csrf`.
+A public API without session: `API_PREFIXES=/api/` (JSON errors, 404/405 too; declare those routes `api`; `auth`/`credentials` do not work there, use `token`). See the commented example at the end of `config/routes.php` (`'type' => 'api'`, `'middleware' => ['throttle:60,60', 'auth', 'credentials:App\Models\User::currentCredentialVersion']`, `'no_store' => true`). Return `Response::json(...)`; errors are `{error, code, request_id}`. Never build them: throw `Exhaust\Exceptions\{BadRequest,Unauthorized,Forbidden,NotFound,Conflict,UnprocessableEntity,TooManyRequests,ServiceUnavailable}HttpException` (or `HttpException($status, $message)`); `->withErrorCode('plan_limit')` adds `error_code`. Writes a client may retry: `idempotent-replay:Idempotency-Key` (after the tenant middleware, if any). Name the routes that use `throttle` or `idempotent*`: their keys are scoped by the route name. `api`/`raw` routes are not checked by `request.csrf`.
 
 ### 10. Model + table
-`php bin/engeen make:migration create_x_table`, `make:model X`, `make:controller X` (they write into `App/`). `config/eloquent.php` has an event dispatcher: model events and observers fire. `tenancy:audit` reads `App/Models`.
+`php bin/engeen make:migration create_x_table`, `make:model X`, `make:controller X` (they write into `App/`). `config/eloquent.php` has an event dispatcher: model events and observers fire. Pass arrays to Twig (`$x->toArray()`): with `strict_variables` a `null` column of a model fails with "Call to undefined method". Triggers in migrations need `log_bin_trust_function_creators=1` or `SUPER` (MySQL 1419). `tenancy:audit` reads `App/Models`.
 
 ---
 
@@ -136,7 +136,9 @@ A failing command prints one line and exits 1 (`-v` for the trace). The bootstra
 
 ---
 
-## Engine notes (exhaust 1.4.0 / sessionadmin 3.0.5)
+## Engine notes (exhaust 1.5.1 / sessionadmin 3.0.5)
 
+- Middleware arguments: `->middleware('can:users.create')` → `new Class('users.create')`; register the alias in `bootstrap.php`. `route:check` builds every middleware and fails on a typo.
+- Also available: `$this->secret()` in console commands, `Exhaust\Support\Process::run()` (external programs with limits), `HttpClient::retryWhen()`, `Tenant::onChange()`, `AuditLog::immutable()`.
 - Maintenance: `app()->enMantencion(600)` in `public/index.php` (instead of `app()->run()`); the pages `resources/html_curtains/maintainance.html`/`construction.html` are run as PHP (`$status`, `$message`, `$retryAfter`), never through Twig.
 - `/ready` reports `"skipped": true` for the database check when no database is configured; a failing check answers `check failed` (the detail is in the log).

@@ -73,7 +73,7 @@ final class CleanInstallTest extends TestCase
         // the stable constraints resolved to stable releases
         $lock = json_decode((string) file_get_contents($app . '/composer.lock'), true);
         $versions = array_column($lock['packages'], 'version', 'name');
-        $this->assertMatchesRegularExpression('/^v?1\.(2\.[1-9]|[3-9])/', $versions['seba1rx/exhaust'] ?? '');
+        $this->assertMatchesRegularExpression('/^v?1\.(5\.[1-9]|[6-9]|[1-9][0-9])/', $versions['seba1rx/exhaust'] ?? '');
         $this->assertMatchesRegularExpression('/^v?3\.0\.[3-9]|^v?3\.[1-9]/', $versions['seba1rx/sessionadmin'] ?? '');
 
         exec('cd ' . escapeshellarg($app) . ' && php bin/engeen route:check 2>&1', $out2, $code);

@@ -14,6 +14,7 @@ $capsule->addConnection([
    "password"  => conf()->DB->environment->{$selected}->password,
    "charset"   => conf()->DB->environment->{$selected}->charset,
    "collation" => conf()->DB->environment->{$selected}->collation,
+   "timezone"  => conf()->DB->environment->{$selected}->timezone ?? null,
 ]);
 // without a dispatcher Eloquent never fires model events (creating, saving, observers), silently
 $capsule->setEventDispatcher(new Illuminate\Events\Dispatcher(new Illuminate\Container\Container()));

@@ -178,5 +178,11 @@ test('a POST without a valid CSRF token answers 419 and the expired dialog', asy
   await page.getByRole('button', { name: 'Login' }).click();
   await expect(page.locator('.swal2-popup')).toContainText('Page Expired');
   await expect(page).toHaveURL(/\/login$/);
+
+  // "Reload" loads the page again, with the session's real token
+  await page.evaluate(() => { (window as any).__before = 1; });
+  await page.getByRole('button', { name: 'Reload' }).click();
+  await page.waitForFunction(() => (window as any).__before === undefined);
+  await expect(meta).toHaveAttribute('content', token!);
   expect(problems.filter(expectedStatus('419'))).toEqual([]);
 });

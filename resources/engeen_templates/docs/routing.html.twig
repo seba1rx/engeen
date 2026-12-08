@@ -43,12 +43,13 @@ $routes->get('/invoices/{id}/print', [App\Controllers\InvoiceController::class, 
 // a webhook signed with HMAC; PAYMENTS_SECRET is a variable you add to .env
 $routes->post('/webhooks/payments', [App\Controllers\PaymentWebhook::class, 'receive'])
     ->api()
+    ->name('webhooks.payments')   // throttle and idempotent keys are scoped by the route name
     ->middleware('hmac:' . env('PAYMENTS_SECRET'));{% endverbatim %}{% endapply %}</code></pre>
 
 <table class="table table-sm table-bordered">
     <thead><tr><th>On a route / as a group key</th><th>What it does</th></tr></thead>
     <tbody>
-        <tr><td><code>-&gt;name('x')</code></td><td>route name (shown by <code>route:list</code>)</td></tr>
+        <tr><td><code>-&gt;name('x')</code></td><td>route name (shown by <code>route:list</code>); <code>throttle</code> and <code>idempotent</code> keys are scoped by it</td></tr>
         <tr><td><code>-&gt;middleware('auth')</code> / <code>'middleware' =&gt; [...]</code></td><td>route middlewares, in order; they can cut the request</td></tr>
         <tr><td><code>-&gt;api()</code> / <code>'type' =&gt; 'api'</code></td><td>JSON route, always reaches the controller</td></tr>
         <tr><td><code>-&gt;raw()</code> / <code>'type' =&gt; 'raw'</code></td><td>the controller answers anything (HTML, file, text)</td></tr>
@@ -57,6 +58,9 @@ $routes->post('/webhooks/payments', [App\Controllers\PaymentWebhook::class, 'rec
         <tr><td><code>'prefix' =&gt; 'admin'</code></td><td>prefix of every path of the group</td></tr>
     </tbody>
 </table>
+
+<h3>A public API without session</h3>
+<p>With <code>API_PREFIXES=/api/</code> in <code>.env</code> (<code>request.api_prefixes</code>) no session is started under <code>/api/</code> and every error there, 404 and 405 included, is JSON. Declare those routes with <code>-&gt;api()</code>. <code>auth</code> and <code>credentials</code> need a session: use <code>token:...</code> or your own middleware.</p>
 
 <h3>Built-in middleware aliases</h3>
 <table class="table table-sm table-bordered">
@@ -67,6 +71,7 @@ $routes->post('/webhooks/payments', [App\Controllers\PaymentWebhook::class, 'rec
         <tr><td><code>csrf</code></td><td>exhaust</td><td>checks the <code>X-CSRF-Token</code> header (419 when it is wrong)</td></tr>
         <tr><td><code>throttle:60,60</code></td><td>exhaust</td><td>60 requests per 60 seconds per IP (429 + <code>Retry-After</code>)</td></tr>
         <tr><td><code>token:...</code>, <code>hmac:...</code>, <code>ip:10.0.0.0/8</code>, <code>idempotent:Idempotency-Key</code></td><td>exhaust</td><td>API token, HMAC signature of the body, IP allowlist, idempotent webhooks</td></tr>
+        <tr><td><code>idempotent-replay:Idempotency-Key</code></td><td>exhaust</td><td>a retry gets the response of the first attempt (409 while it runs, 422 with another body)</td></tr>
     </tbody>
 </table>
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.0 (2026-12-08)
+
+Requires `seba1rx/exhaust` ^1.5.1.
+
+### Security
+
+- `throttle` and `idempotent`/`idempotent-replay` work on routes declared without `->name()` (exhaust 1.5.1): such a route had a new random name on every request, so it was never limited and a repeated idempotency key ran the operation again.
+
+### Added
+
+- `API_PREFIXES` (`request.api_prefixes`): no session under those paths and their errors, 404 and 405 included, are JSON.
+- `DB_TIMEZONE`: time zone of the database session (unset keeps the server's).
+- Documentation and `llms.txt`: the `Request` methods, the HTTP exceptions, `error_code`, `idempotent-replay`, middleware arguments, Twig with Eloquent models and MySQL triggers.
+
+### Changed
+
+- From exhaust 1.5.0: idempotency keys carry the tenant, logged traces and database errors have no values, XML bodies are masked in the HTTP client log, the dialog of an expired page offers to reload, and `route:check` fails on a middleware that can not be built.
+
 ## 1.3.1 (2026-12-06)
 
 ### Security

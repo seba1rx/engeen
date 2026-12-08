@@ -2,6 +2,14 @@
 
 `composer update` only updates `vendor/`. **Your copies of controllers, middlewares, routes, templates and config are not touched**: apply these changes by hand. The reference for each file is this repository.
 
+## 1.3 → 1.4 (exhaust 1.5)
+
+- [ ] `composer require seba1rx/exhaust:^1.5.1 -W`, then `php bin/publish-assets.php`. Read `vendor/seba1rx/exhaust/UPGRADE.md`, sections "1.4.1 → 1.5.0" and "1.5.0 → 1.5.1".
+- [ ] `throttle` now limits routes declared without `->name()`: review those limits, and `php bin/engeen route:cache` again if you cache routes.
+- [ ] Run `php bin/engeen route:check`: it now fails on middlewares that can not be built.
+- [ ] For `API_PREFIXES`: in `bootstrap.php` call `activateSession()` only `if (\Exhaust\App::usesSession($app->request))` and add `"api_prefixes"` to `"request"` in `config/config.php` (copy both).
+- [ ] For `DB_TIMEZONE`: add `"timezone"` to `$dbconf` in `config/config.php` and pass it in `config/eloquent.php`. `TIMESTAMP` values are then read in that zone: leave it unset if your data assumes the server's.
+
 ## 1.3.0 → 1.3.1 (exhaust 1.4.1)
 
 - [ ] `composer require seba1rx/exhaust:^1.4.1 -W` (PHPMailer 7.4.1 replaces the 6.x with open security advisories). Read `vendor/seba1rx/exhaust/UPGRADE.md`, section "1.4.0 → 1.4.1".

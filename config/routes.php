@@ -85,6 +85,9 @@ $routes->group(['middleware' => ['auth', 'credentials:App\Models\User::currentCr
  *     $r->get('/me', [App\Controllers\Api\MeController::class, 'show'])->name('api.me');
  * });
  *
+ * This example is called by your own pages (session auth). For a public API without a session
+ * set API_PREFIXES and authenticate with `token` or your own middleware instead of `auth`.
+ *
  * readOnlySession(): never on login, logout or a password change (they must write the session).
  */
 

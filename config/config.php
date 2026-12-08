@@ -8,6 +8,8 @@ $dbconf = [
     "host" => env("DB_HOST", "127.0.0.1"),
     "user" => env("DB_USERNAME"),
     "password" => env("DB_PASSWORD"),
+    // time zone of the database session ("-04:00", "America/Santiago"); null keeps the server's
+    "timezone" => env("DB_TIMEZONE") ?: null,
 ];
 
 return [
@@ -63,6 +65,10 @@ return [
         // X-Forwarded-For trusted to find the client IP (throttles, logs).
         // Example: env("TRUSTED_PROXIES") as "10.0.0.0/8,172.16.0.0/12".
         "trusted_proxies" => array_values(array_filter(array_map("trim", explode(",", (string) env("TRUSTED_PROXIES", ""))))),
+        // Path prefixes that are a public API (API_PREFIXES="/api/", comma separated): no PHP
+        // session there and every error, 404/405 included, is JSON. `auth` and `credentials`
+        // need a session, so protect those routes with `token` or your own middleware.
+        "api_prefixes" => array_values(array_filter(array_map("trim", explode(",", (string) env("API_PREFIXES", ""))))),
         /**
          * Paths the app ignores so the web server handles them directly
          * (e.g. static assets like js, css, images).
