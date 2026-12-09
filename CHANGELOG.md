@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+Requires `seba1rx/exhaust` ^1.6.1 and `seba1rx/sessionadmin` ^3.0.6.
+
+### Security
+
+- From exhaust 1.6.0: with tenancy, a bulk update or delete on a child table (`ScopedViaParent`) could reach another tenant's rows with `orWhereNot()` or an OR inside `whereRaw()`, and a custom pivot model (`using()`) could write a row for another owner.
+- Documentation and `llms.txt` warn not to pass user data to `Commands::assignValue()`: the client runs the value with `eval`.
+
+### Fixed
+
+- Under Apache (mod_php), login, logout and reopening a released session sent more than one session cookie (sessionadmin 3.0.6, exhaust 1.6.1).
+- From exhaust 1.6.0: `belongsToMany` between tenant models, and from a tenant model to a child model, threw on `attach`/`detach`.
+
+### Added
+
+- From exhaust 1.6.0: `Tenant::resolveUsing()` and `Tenant::table()`.
+
+### Changed — check when upgrading
+
+- From exhaust 1.6.0: `newPivotStatement()` of a tenant model's `belongsToMany`/`morphToMany` requires an owning model of the current tenant.
+
 ## 1.4.0 (2026-12-08)
 
 Requires `seba1rx/exhaust` ^1.5.1.
