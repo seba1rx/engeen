@@ -1,6 +1,6 @@
 # Engeen
 
-Opinionated SPA-oriented PHP skeleton built on [Exhaust](https://packagist.org/packages/seba1rx/exhaust) (`^1.6.1`) and [SessionAdmin](https://packagist.org/packages/seba1rx/sessionadmin) (`^3.0.6`).
+Opinionated SPA-oriented PHP skeleton built on [Exhaust](https://packagist.org/packages/seba1rx/exhaust) (`^1.7.0`) and [SessionAdmin](https://packagist.org/packages/seba1rx/sessionadmin) (`^3.1.0`).
 
 The browser asks for views with `fetch`; the backend answers with **Commands** (inject HTML, run a script, show a dialog) that `engeen.js` executes. API and webhook routes are plain JSON.
 

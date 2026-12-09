@@ -2,12 +2,13 @@
 
 ## Unreleased
 
-Requires `seba1rx/exhaust` ^1.6.1 and `seba1rx/sessionadmin` ^3.0.6.
+Requires `seba1rx/exhaust` ^1.7.0 and `seba1rx/sessionadmin` ^3.1.0.
 
 ### Security
 
 - From exhaust 1.6.0: with tenancy, a bulk update or delete on a child table (`ScopedViaParent`) could reach another tenant's rows with `orWhereNot()` or an OR inside `whereRaw()`, and a custom pivot model (`using()`) could write a row for another owner.
-- Documentation and `llms.txt` warn not to pass user data to `Commands::assignValue()`: the client runs the value with `eval`.
+- From exhaust 1.7.0: `Commands::assignValue()` ran its value as JavaScript, so user text with a quote executed code in the browser. `public/assets/js/engeen.js` now assigns it as data.
+- From sessionadmin 3.1.0: the IP check did nothing for IPv4 clients reported as IPv6 (`::ffff:a.b.c.d`).
 
 ### Fixed
 
@@ -17,10 +18,14 @@ Requires `seba1rx/exhaust` ^1.6.1 and `seba1rx/sessionadmin` ^3.0.6.
 ### Added
 
 - From exhaust 1.6.0: `Tenant::resolveUsing()` and `Tenant::table()`.
+- From exhaust 1.7.0: `Engeen.executeCommands(response, allowed)` limits the commands that may run, for push channels. It filters names only: `html` and `toast` still render HTML, so user values in them must be escaped on the server. (The exhaust 1.7.0 notes say the list keeps a publisher from running code; with `html` or `toast` in it, it does not.)
+- From sessionadmin 3.1.0: `ipOctetsToCheck = 0` compares only the User-Agent.
 
 ### Changed — check when upgrading
 
 - From exhaust 1.6.0: `newPivotStatement()` of a tenant model's `belongsToMany`/`morphToMany` requires an owning model of the current tenant.
+- From exhaust 1.7.0: a name given to `assignValue` that is not a dotted identifier (`items[0]`, an expression) is refused with a console error.
+- From sessionadmin 3.1.0: a session opened from an IPv4-mapped or `::`-compressed IPv6 address ends once after the update.
 
 ## 1.4.0 (2026-12-08)
 
