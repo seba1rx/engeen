@@ -118,6 +118,16 @@ A public API without session: `API_PREFIXES=/api/` (JSON errors, 404/405 too; de
 - Do not fire parallel requests while logging in.
 - Empty the session store when upgrading to sessionadmin >= 3.0.2.
 
+### Before production (an app built from this skeleton)
+
+The skeleton's demo content discloses what the app is built with. When asked to prepare an app for production, do these and tell the user about any you skip:
+
+1. Remove the documentation page (public, shows the exhaust and sessionadmin versions): the two `/documentation` routes in `config/routes.php`, `App/Controllers/Documentation.php`, `resources/engeen_templates/landing/documentation.html.twig`, `resources/engeen_templates/docs/`, `resources/engeen_templates/demos/`, the link in `partials/public_nav.html.twig`, the `engine_demo` entry of `layouts` in `public/assets/app/shell.js`, and in `tests/` what uses that page: `/documentation` in the public pages of `WithoutDatabaseTest.php`; in `e2e/no-db.spec.ts` the documentation and engine demo tests, the `Documentation` entry of the expected nav, and the toast test (open `/` instead, drop the `#controllers` check); in `e2e/flow.spec.ts` the test `documentation route renders`. Never copy that page into the app.
+2. `/users/{id}/edit` is a demo without an ownership check (any logged-in user opens any id): remove it, or compare with `AuthSession::userId()` / check a permission and throw `ForbiddenHttpException`. Every new route with an id needs that check: `auth` only proves someone is logged in. If you remove it, also take it out of `tests/Security/ProtectedRoutesTest.php` (`protectedPaths()` and the test of a user that does not exist) and the fragment views list in `tests/e2e/flow.spec.ts`.
+3. Delete `bin/seed.php` (demo account with a public password), replace the landing page and `website` in `config/config.php` (a new heading needs the test `base route renders the landing` updated in `tests/e2e/flow.spec.ts` and `tests/e2e/no-db.spec.ts`), and delete the "Demo login" note in `resources/engeen_templates/login/login.html.twig`.
+4. `APP_ENV=production`, `debug.*` and `exception.show_detail` `false`, only `public/` served, HTTPS (`TRUSTED_PROXIES` behind a proxy).
+5. `expose_php = Off` in `php.ini`; consider a `Content-Security-Policy` through `app()->onResponse()` (test it in a browser: `engeen.js` uses `eval` and templates have inline scripts); restrict `/health` and `/ready` in the web server or set `health.enabled` to `false` (then delete `test_health_is_alive_and_json` and `test_ready_checks_the_database` from `tests/ConsoleAndHealthTest.php`, take `/health` out of the paths in `tests/CleanInstallTest.php` and delete the `/ready` test in `tests/e2e/flow.spec.ts`).
+
 ---
 
 ## Console

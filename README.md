@@ -171,6 +171,30 @@ A failing command prints one safe line and exits with 1; add `-v` for the whole 
 
 ---
 
+## Before going to production
+
+> **Your app starts as a copy of this skeleton, demo content included.** Left as it is, it tells any visitor what your app is built with and how, and offers screens that were never meant to hold real data. Do this in your app before publishing it:
+
+- [ ] **Remove the documentation page.** It belongs to the framework, not to your app: it is public and shows the installed versions of exhaust and sessionadmin. Delete:
+  - the two `/documentation` routes in `config/routes.php`;
+  - `App/Controllers/Documentation.php`;
+  - `resources/engeen_templates/landing/documentation.html.twig` and the folders `resources/engeen_templates/docs/` and `resources/engeen_templates/demos/`;
+  - the "Documentation" link in `resources/engeen_templates/partials/public_nav.html.twig`;
+  - the `engine_demo` entry of `layouts` in `public/assets/app/shell.js`;
+  - in `tests/`, what uses that page:
+    - `tests/WithoutDatabaseTest.php`: take `/documentation` out of the list of public pages;
+    - `tests/e2e/no-db.spec.ts`: delete the tests of the documentation and its engine demo; expect only `Login` in the nav; in the toast test, open `/` instead and drop the check on `#controllers`;
+    - `tests/e2e/flow.spec.ts`: delete the test `documentation route renders`.
+- [ ] **Remove or protect `/users/{id}/edit`.** It is a demo that only checks that someone is logged in: any user can open any id. Before it shows real data, compare the id with `AuthSession::userId()` or check a permission, and throw `ForbiddenHttpException` otherwise. Do the same in every route that takes an id. If you remove it, also take it out of `tests/Security/ProtectedRoutesTest.php` (the path in `protectedPaths()` and the test of a user that does not exist) and out of the list of fragment views in `tests/e2e/flow.spec.ts`.
+- [ ] **Delete `bin/seed.php`.** It creates a demo account whose password is public.
+- [ ] **Replace the landing page** and the app data in `config/config.php` (`website`). If you change its heading, update the test `base route renders the landing` in `tests/e2e/flow.spec.ts` and `tests/e2e/no-db.spec.ts` (they look for `Your landing page`).
+- [ ] **Delete the "Demo login" note** under the form in `resources/engeen_templates/login/login.html.twig`: it tells visitors the app is built on a skeleton.
+- [ ] **Run in production mode:** `APP_ENV=production`, with `debug.*` and `exception.show_detail` set to `false`.
+- [ ] **Serve only `public/`** over HTTPS. Behind a proxy that terminates TLS, set `TRUSTED_PROXIES` so the session cookie gets `Secure`.
+- [ ] **Hide the PHP version:** `expose_php = Off` in `php.ini` (removes the `X-Powered-By` header).
+- [ ] **Consider a `Content-Security-Policy` header** (`app()->onResponse()` in `bootstrap.php`). The skeleton does not send one. `engeen.js` runs server commands with `eval` and the templates have inline scripts, so test the policy in a browser.
+- [ ] **Decide who may reach `/health` and `/ready`:** restrict them in your web server, or turn them off in `config/config.php` (`health.enabled`). If you turn them off, delete `test_health_is_alive_and_json` and `test_ready_checks_the_database` from `tests/ConsoleAndHealthTest.php`, take `/health` out of the paths in `tests/CleanInstallTest.php` and delete the `/ready` test in `tests/e2e/flow.spec.ts`.
+
 ## Tests
 
 ```bash

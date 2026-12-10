@@ -18,6 +18,7 @@ Requires `seba1rx/exhaust` ^1.8.0 and `seba1rx/sessionadmin` ^3.1.0.
 
 ### Added
 
+- README and `llms.txt`: what to remove or change before publishing an app built from the skeleton (documentation page, demo routes, seed account, headers).
 - From exhaust 1.6.0: `Tenant::resolveUsing()` and `Tenant::table()`.
 - From exhaust 1.8.0: `request.text_fields` (in `config/config.php`, empty), `LoginThrottle(maxPerIdentifier: …)` and `clearIdentifier()`, and `Exhaust\Cache\DatabaseCache`.
 - From exhaust 1.7.0: `Engeen.executeCommands(response, allowed)` limits the commands that may run, for push channels. It filters names only: `html` and `toast` still render HTML, so user values in them must be escaped on the server. (The exhaust 1.7.0 notes say the list keeps a publisher from running code; with `html` or `toast` in it, it does not.)
