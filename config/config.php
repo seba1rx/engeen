@@ -76,6 +76,9 @@ return [
         "ignore" => [
             "assets"
         ],
+        // Fields that are text even when they look like a number or a boolean ("007",
+        // "1.10"): the payload keeps the string as sent, at any depth. Names or "prefix*".
+        "text_fields" => [],
         // 1.0 compatibility (JSON null -> ''), removed in exhaust 2.0. Leave false.
         "legacy_null_as_empty_string" => false,
     ],

@@ -1,8 +1,8 @@
 # Engeen
 
-> Opinionated SPA-oriented PHP skeleton on top of [Exhaust](vendor/seba1rx/exhaust/llms.txt) 1.7 and SessionAdmin 3. The browser requests views with `fetch`; controllers queue typed **Commands** (inject HTML, run a script, dialog...) that the `Engeen` JS client (`public/assets/js/engeen.js`) executes. API/webhook routes return plain JSON.
+> Opinionated SPA-oriented PHP skeleton on top of [Exhaust](vendor/seba1rx/exhaust/llms.txt) 1.8 and SessionAdmin 3. The browser requests views with `fetch`; controllers queue typed **Commands** (inject HTML, run a script, dialog...) that the `Engeen` JS client (`public/assets/js/engeen.js`) executes. API/webhook routes return plain JSON.
 
-PHP >= 8.4 · `seba1rx/exhaust ^1.7.0` · `seba1rx/sessionadmin ^3.1.0` · app code in namespace `App\` (PSR-4 from `App/`, capital A).
+PHP >= 8.4 · `seba1rx/exhaust ^1.8.0` · `seba1rx/sessionadmin ^3.1.0` · app code in namespace `App\` (PSR-4 from `App/`, capital A).
 
 This file documents the **app layer** (this repo). Read [`vendor/seba1rx/exhaust/llms.txt`](vendor/seba1rx/exhaust/llms.txt) for engine internals. Never edit `vendor/`: report engine bugs.
 
@@ -136,8 +136,10 @@ A failing command prints one line and exits 1 (`-v` for the trace). The bootstra
 
 ---
 
-## Engine notes (exhaust 1.7.0 / sessionadmin 3.1.0)
+## Engine notes (exhaust 1.8.0 / sessionadmin 3.1.0)
 
+- The request payload casts `"42"` to int and `"1.10"` to float. List codes, document numbers and names in `request.text_fields` (`config/config.php`, names or `prefix*`) to keep them as sent, at any depth.
+- `new LoginThrottle(maxPerIdentifier: 100)` also limits one identifier across every IP (off by default: it lets anyone block a user, so offer `clearIdentifier()`). With several hosts pass `store: new \Exhaust\Cache\DatabaseCache()` (create its table in a migration with `\Exhaust\Cache\DatabaseCache::createTable($this->schema())`).
 - `Commands::assignValue('config.theme', $value)`: one call per variable, the value is data (never evaluated), the name is plain identifiers separated by dots.
 - `Engeen.executeCommands(message, allowed)` filters command **names** only; it is not a defence against hostile content. `html` assigns `innerHTML` and `toast` renders its title as HTML, so an `onerror` attribute in either one runs code. For a push channel, allow only what you need (`['log']` renders nothing), accept `html`/`toast` only from your own server, and escape every user value on the server (`htmlspecialchars()`) before it goes into them.
 - A user whose browser changes network loses the session (the IP is compared). To compare only the User-Agent: `$engineSessionAdmin->ipOctetsToCheck = 0;` in `bootstrap.php`, before `activateSession()`; it weakens the protection against a stolen cookie.
