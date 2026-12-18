@@ -39,10 +39,10 @@ try {
             [
                 'created_at' => '2025-03-06 14:14:02',
                 'updated_at' => '2025-03-06 14:14:02',
-                'name' => 'Sebastián',
-                'father_family_name' => 'Basilio',
-                'mother_family_name' => 'Arenas',
-                'birth_date' => '1985-05-21',
+                'name' => 'Demo',
+                'father_family_name' => 'Example',
+                'mother_family_name' => 'Account',
+                'birth_date' => '1990-01-01',
                 'gender_id' => 1,
             ]
         ],
@@ -55,7 +55,7 @@ try {
             [
                 'created_at' => '2025-03-06 14:14:02',
                 'updated_at' => '2025-03-06 14:14:02',
-                'email' => 'sebastian.basilio.a@gmail.com',
+                'email' => 'demo@example.com',
                 // plaintext is 'engeen' — hashed because User::checkCredentials() uses password_verify()
                 'password' => \Exhaust\Security\Password::hash('engeen'),
                 'person_id' => 1,

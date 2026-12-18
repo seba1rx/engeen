@@ -2,7 +2,7 @@
 
 `composer update` only updates `vendor/`. **Your copies of controllers, middlewares, routes, templates and config are not touched**: apply these changes by hand. The reference for each file is this repository.
 
-## 1.4.0 → next (exhaust 1.8)
+## 1.4.0 → 1.5.0 (exhaust 1.8)
 
 - [ ] `composer require seba1rx/exhaust:^1.8.0 seba1rx/sessionadmin:^3.1.0 -W`, then `php bin/publish-assets.php`. **Publish the assets:** the `assignValue` security fix is in `engeen.js`. Read `vendor/seba1rx/exhaust/UPGRADE.md`, sections "1.5.1 → 1.5.2", "1.5.2 → 1.6.0", "1.6.1 → 1.7.0" and "1.7.0 → 1.8.0".
 - [ ] Search your code for `Commands::assignValue(`: names must be plain identifiers or dotted paths (`config.theme`).

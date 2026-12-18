@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0 (2026-12-17)
 
 Requires `seba1rx/exhaust` ^1.8.0 and `seba1rx/sessionadmin` ^3.1.0.
 
@@ -26,6 +26,7 @@ Requires `seba1rx/exhaust` ^1.8.0 and `seba1rx/sessionadmin` ^3.1.0.
 
 ### Changed — check when upgrading
 
+- `bin/seed.php` creates a fictitious account: `demo@example.com`, password `engeen`.
 - From exhaust 1.6.0: `newPivotStatement()` of a tenant model's `belongsToMany`/`morphToMany` requires an owning model of the current tenant.
 - From exhaust 1.8.0: with tenancy, an integer parent key only accepts integers and digit strings, and a parent model with a text key must declare `$keyType = 'string'`.
 - From exhaust 1.7.0: a name given to `assignValue` that is not a dotted identifier (`items[0]`, an expression) is refused with a console error.
