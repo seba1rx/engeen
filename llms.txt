@@ -106,6 +106,258 @@ A public API without session: `API_PREFIXES=/api/` (JSON errors, 404/405 too; de
 ### 10. Model + table
 `php bin/engeen make:migration create_x_table`, `make:model X`, `make:controller X` (they write into `App/`). `config/eloquent.php` has an event dispatcher: model events and observers fire. Pass arrays to Twig (`$x->toArray()`): with `strict_variables` a `null` column of a model fails with "Call to undefined method". Triggers in migrations need `log_bin_trust_function_creators=1` or `SUPER` (MySQL 1419). `tenancy:audit` reads `App/Models`.
 
+### 11. Optional: several companies in one app (tenancy)
+Only when the app serves several companies that must not see each other's data. The skeleton does not do this out of the box. The example: each user belongs to one company; a company has projects, a project has tasks. Exhaust (`Exhaust\Tenancy`) filters reads and guards writes.
+
+Migration (`php bin/engeen make:migration add_companies`, then `php bin/engeen migrate`):
+```php
+<?php
+
+declare(strict_types=1);
+
+use Exhaust\DB\Migrations\Migration;
+use Exhaust\Tenancy\TenantSchema;
+use Illuminate\Database\Schema\Blueprint;
+
+return new class extends Migration {
+    public function up(): void
+    {
+        $this->schema()->create('companies', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+        });
+        $this->schema()->table('users', function (Blueprint $table) {
+            $table->foreignId('company_id')->nullable()->constrained('companies');
+        });
+        $this->schema()->create('projects', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('company_id')->constrained('companies');
+            $table->string('name');
+            TenantSchema::parentKey($table);   // lets a child table with company_id use a composite FK
+        });
+        // no company_id: a task belongs to whoever owns its project
+        $this->schema()->create('tasks', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('project_id')->constrained('projects');
+            $table->string('title');
+        });
+    }
+
+    public function down(): void
+    {
+        $this->schema()->dropIfExists('tasks');
+        $this->schema()->dropIfExists('projects');
+        $this->schema()->table('users', function (Blueprint $table) {
+            $table->dropConstrainedForeignId('company_id');
+        });
+        $this->schema()->dropIfExists('companies');
+    }
+};
+```
+A table that has `company_id` and points to another one that has it: `TenantSchema::foreignKey($table, 'project_id', 'projects')` instead of `constrained()`, so the database refuses a row of one company pointing to another's.
+
+`bootstrap.php`, after `$app->loadConfiguration($conf);`:
+```php
+\Exhaust\Tenancy\TenantScope::$defaultColumn = 'company_id';   // exhaust's default is empresa_id
+\Exhaust\Tenancy\Tenant::resolveUsing(static fn (): ?int => \App\Support\CurrentCompany::id());
+```
+
+`App/Support/CurrentCompany.php` (the company comes from the logged-in user, never from the URL or the payload):
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support;
+
+use App\Models\User;
+
+final class CurrentCompany
+{
+    /** @var array<int, int|null> keyed by user: the logged-in user can change within one process */
+    private static array $byUser = [];
+
+    public static function id(): ?int
+    {
+        $userId = AuthSession::userId();
+        if ($userId === null) {
+            return null;
+        }
+        if (!array_key_exists($userId, self::$byUser)) {
+            $company = User::query()->whereKey($userId)->value('company_id');
+            self::$byUser[$userId] = $company === null ? null : (int) $company;
+        }
+        return self::$byUser[$userId];
+    }
+}
+```
+`User` does not use the trait: the login has to find the user before any company is known. `php bin/engeen tenancy:audit` still reports it as UNSAFE and exits 1: that one line is expected (the command can not exclude a model).
+
+`App/Middlewares/RequireCompany.php`, so a user without a company gets a 403 that says why, and not a 500:
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace App\Middlewares;
+
+use App\Support\CurrentCompany;
+use Exhaust\Contracts\RouteMiddlewareBlueprint;
+use Exhaust\Exceptions\ForbiddenHttpException;
+use Exhaust\Request\Request;
+
+final class RequireCompany implements RouteMiddlewareBlueprint
+{
+    public function handle(Request $request, \Closure $next): mixed
+    {
+        if (CurrentCompany::id() === null) {
+            throw new ForbiddenHttpException('Your user does not belong to a company');
+        }
+        return $next($request);
+    }
+}
+```
+Register its alias in `bootstrap.php`, next to `auth`:
+```php
+\Exhaust\Http\Pipeline::alias('company', \App\Middlewares\RequireCompany::class);
+```
+
+`App/Models/Project.php` and `App/Models/Task.php`:
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use Exhaust\Tenancy\BelongsToTenant;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Project extends Model
+{
+    use BelongsToTenant;
+
+    public $timestamps = false;
+    protected $fillable = ['name'];   // never company_id: it is filled with the current one
+
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
+}
+```
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use Exhaust\Tenancy\ScopedViaParent;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class Task extends Model
+{
+    use ScopedViaParent;
+
+    public const TENANT_PARENT = 'project';
+
+    public $timestamps = false;
+    protected $fillable = ['title'];
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
+}
+```
+
+`App/Controllers/ProjectController.php` (no `where` on the company anywhere):
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Models\Project;
+use Exhaust\Exceptions\NotFoundHttpException;
+use Exhaust\Exceptions\UnprocessableEntityHttpException;
+use Exhaust\Response\Commands;
+
+class ProjectController extends Controller
+{
+    public function index(): array
+    {
+        $items = '';
+        foreach (Project::orderBy('name')->get() as $project) {
+            $items .= '<li>' . htmlspecialchars($project->name) . '</li>';
+        }
+        Commands::html('content_section', "<ul>{$items}</ul>");
+        return Commands::all();
+    }
+
+    public function show(mixed $id): array
+    {
+        $project = $this->project($id);
+        $items = '';
+        foreach ($project->tasks as $task) {
+            $items .= '<li>' . htmlspecialchars($task->title) . '</li>';
+        }
+        Commands::html('content_section', '<h2>' . htmlspecialchars($project->name) . "</h2><ul>{$items}</ul>");
+        return Commands::all();
+    }
+
+    public function store(): array
+    {
+        Project::create(['name' => $this->text('name')]);
+        return $this->index();
+    }
+
+    public function storeTask(mixed $id): array
+    {
+        // resolve the parent first: another company's project is a 404
+        $this->project($id)->tasks()->create(['title' => $this->text('title')]);
+        return $this->show($id);
+    }
+
+    private function project(mixed $id): Project
+    {
+        // find() and not findOrFail(): exhaust does not turn ModelNotFoundException into a 404
+        $project = ctype_digit((string) $id) ? Project::find((int) $id) : null;
+        return $project ?? throw new NotFoundHttpException('Project not found');
+    }
+
+    private function text(string $field): string
+    {
+        $value = trim(app()->request->rawString($field) ?? '');
+        if ($value === '' || mb_strlen($value) > 255) {
+            throw new UnprocessableEntityHttpException([$field => "Invalid {$field}"], "Invalid {$field}");
+        }
+        return $value;
+    }
+}
+```
+
+Routes, inside the authenticated group of `config/routes.php`:
+```php
+$r->group(['middleware' => ['company']], function (Route $r): void {
+    $r->get('/projects', [App\Controllers\ProjectController::class, 'index'])->name('project.index');
+    $r->post('/projects', [App\Controllers\ProjectController::class, 'store'])->name('project.store');
+    $r->get('/projects/{id}', [App\Controllers\ProjectController::class, 'show'])->name('project.show');
+    $r->post('/projects/{id}/tasks', [App\Controllers\ProjectController::class, 'storeTask'])->name('project.task.store');
+});
+```
+
+Rules:
+- Create the companies and set `users.company_id`. Put every route that reads company data behind `company`. Without it, a logged-in user with no company gets a 500 on any tenant model (`TenantNotResolvedException`), never everyone's rows.
+- `DB::table()`, raw SQL and joins are not filtered: use the models, or `Exhaust\Tenancy\Tenant::table('projects')`.
+- Outside a request (commands, seeders, tests) say which company: `Tenant::run($companyId, fn () => ...)`. Work across companies needs `Tenant::withoutIsolation($fn, 'reason')` (to only read a model across companies: `Project::allTenants()`). Queued jobs keep the company that pushed them.
+- Cache keys and files with company data must include the company id.
+- Test it with two companies: every route with an id, called with the other company's id, answers 404 and changes nothing.
+
 ---
 
 ## Security rules of this skeleton
