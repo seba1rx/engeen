@@ -1,8 +1,8 @@
 # Engeen
 
-> Opinionated SPA-oriented PHP skeleton on top of [Exhaust](vendor/seba1rx/exhaust/llms.txt) 1.8 and SessionAdmin 3. The browser requests views with `fetch`; controllers queue typed **Commands** (inject HTML, run a script, dialog...) that the `Engeen` JS client (`public/assets/js/engeen.js`) executes. API/webhook routes return plain JSON.
+> Opinionated SPA-oriented PHP skeleton on top of [Exhaust](vendor/seba1rx/exhaust/llms.txt) 1.9 and SessionAdmin 3. The browser requests views with `fetch`; controllers queue typed **Commands** (inject HTML, run a script, dialog...) that the `Engeen` JS client (`public/assets/js/engeen.js`) executes. API/webhook routes return plain JSON.
 
-PHP >= 8.4 · `seba1rx/exhaust ^1.8.0` · `seba1rx/sessionadmin ^3.1.0` · app code in namespace `App\` (PSR-4 from `App/`, capital A).
+PHP >= 8.4 · `seba1rx/exhaust ^1.9.0` · `seba1rx/sessionadmin ^3.1.0` · app code in namespace `App\` (PSR-4 from `App/`, capital A).
 
 This file documents the **app layer** (this repo). Read [`vendor/seba1rx/exhaust/llms.txt`](vendor/seba1rx/exhaust/llms.txt) for engine internals. Never edit `vendor/`: report engine bugs.
 
@@ -354,7 +354,7 @@ $r->group(['middleware' => ['company']], function (Route $r): void {
 Rules:
 - Create the companies and set `users.company_id`. Put every route that reads company data behind `company`. Without it, a logged-in user with no company gets a 500 on any tenant model (`TenantNotResolvedException`), never everyone's rows.
 - `DB::table()`, raw SQL and joins are not filtered: use the models, or `Exhaust\Tenancy\Tenant::table('projects')`.
-- Outside a request (commands, seeders, tests) say which company: `Tenant::run($companyId, fn () => ...)`. Work across companies needs `Tenant::withoutIsolation($fn, 'reason')` (to only read a model across companies: `Project::allTenants()`). Queued jobs keep the company that pushed them.
+- Outside a request (commands, seeders, tests) say which company: `Tenant::run($companyId, fn () => ...)`. Work across companies needs `Tenant::withoutIsolation($fn, 'reason')` (to only read a model across companies: `Project::allTenants()`). Queued jobs keep the company that pushed them; if the database session depends on it (row level security), run the worker with `queue:work --fresh-connection`.
 - Cache keys and files with company data must include the company id.
 - Test it with two companies: every route with an id, called with the other company's id, answers 404 and changes nothing.
 
@@ -398,7 +398,7 @@ A failing command prints one line and exits 1 (`-v` for the trace). The bootstra
 
 ---
 
-## Engine notes (exhaust 1.8.0 / sessionadmin 3.1.0)
+## Engine notes (exhaust 1.9.0 / sessionadmin 3.1.0)
 
 - The request payload casts `"42"` to int and `"1.10"` to float. List codes, document numbers and names in `request.text_fields` (`config/config.php`, names or `prefix*`) to keep them as sent, at any depth.
 - `new LoginThrottle(maxPerIdentifier: 100)` also limits one identifier across every IP (off by default: it lets anyone block a user, so offer `clearIdentifier()`). With several hosts pass `store: new \Exhaust\Cache\DatabaseCache()` (create its table in a migration with `\Exhaust\Cache\DatabaseCache::createTable($this->schema())`).

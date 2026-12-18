@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.5.1 (2026-12-17)
+
+Requires `seba1rx/exhaust` ^1.9.0.
+
+### Fixed
+
+- From exhaust 1.9.0: a queued job that left a database transaction open kept the retry and the following jobs from ever being committed.
+
+### Added
+
+- From exhaust 1.9.0: `queue:work --fresh-connection` (a new database session for every job) and `Tenant::resync()`.
+- `llms.txt`: optional recipe for several companies in one app (tenancy).
+
+### Changed — check when upgrading
+
+- From exhaust 1.9.0: a job that returns with a transaction still open now fails and is retried. The skeleton has no jobs.
+
 ## 1.5.0 (2026-12-17)
 
 Requires `seba1rx/exhaust` ^1.8.0 and `seba1rx/sessionadmin` ^3.1.0.
