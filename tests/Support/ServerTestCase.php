@@ -177,7 +177,7 @@ abstract class ServerTestCase extends TestCase
     }
 
     /** @return array<string, string> */
-    private static function testEnvironment(): array
+    protected static function testEnvironment(): array
     {
         $env = array_filter(getenv(), 'is_string');
         return [

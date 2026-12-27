@@ -11,8 +11,6 @@ class Person extends Model
 
     public $timestamps = true;
 
-    protected $dateFormat = 'U';
-
     protected $fillable = [
         'name',
         'other_names',

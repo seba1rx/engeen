@@ -2,6 +2,10 @@
 
 `composer update` only updates `vendor/`. **Your copies of controllers, middlewares, routes, templates and config are not touched**: apply these changes by hand. The reference for each file is this repository.
 
+## 1.5.1 → 1.5.2
+
+- [ ] In `App/Models/Person.php` remove `protected $dateFormat = 'U';`. Keep it only if your own `people.created_at` and `updated_at` columns are integers; in that case `birth_date` needs another solution, because that setting also applies to it.
+
 ## 1.5.0 → 1.5.1 (exhaust 1.9)
 
 - [ ] `composer require seba1rx/exhaust:^1.9.0 -W`. Read `vendor/seba1rx/exhaust/UPGRADE.md`, section "1.8.0 → 1.9.0".

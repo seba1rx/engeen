@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.2 (2026-12-27)
+
+### Fixed
+
+- `App\Models\Person` could not be saved through Eloquent: `$dateFormat = 'U'` wrote a Unix number into the `timestamp` columns and into `birth_date`, and MySQL rejected it (`1292 Incorrect datetime value`).
+
 ## 1.5.1 (2026-12-17)
 
 Requires `seba1rx/exhaust` ^1.9.0.
