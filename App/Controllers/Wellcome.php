@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Models\User;
 use App\Support\AuthSession;
+use App\Support\Realtime;
 use Exhaust\Exceptions\UnauthorizedHttpException;
 use Exhaust\Logging\Log;
 use Exhaust\Response\Commands;
@@ -57,6 +58,12 @@ class Wellcome extends Controller
      */
     public function logout(): array
     {
+        try {
+            // websocket on: closes this session's connections first (a failure never blocks the logout)
+            Realtime::endSession();
+        } catch (\Throwable $e) {
+            Log::error('Logout: the websocket session could not be ended: ' . $e->getMessage());
+        }
         try {
             app()->sessionManager->terminate();
         } catch (\Throwable $e) {

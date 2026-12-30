@@ -7,13 +7,11 @@ namespace App\Controllers\Authentication;
 use App\Controllers\Controller;
 use App\Models\User;
 use App\Support\Database;
+use App\Support\Realtime;
 use Exhaust\Logging\Log;
 use Exhaust\Response\Commands;
-use Exhaust\Security\CredentialVersion;
 use Exhaust\Security\Csrf;
 use Exhaust\Security\LoginThrottle;
-use Exhaust\Session\SessionReopenException;
-use Seba1rx\SessionAdmin\Exceptions\SessionAdminException;
 
 /**
  * DEMO login. It shows how the pieces fit (throttle, credential check, session
@@ -76,12 +74,15 @@ final class Authenticate extends Controller
 
         try {
             app()->sessionManager->createUserSession($execution['data']['id']);
-            CredentialVersion::remember((int) $execution['data']['credential_version']);
+            Realtime::rememberCredentialVersion((int) $execution['data']['credential_version']);
+            // websocket on: takes the device lease (the latest login wins); off: nothing
+            Realtime::beginSession();
             // a token seen while logged out must not work for the logged-in user; the start
             // page (a full load right after this answer) prints the new one
             Csrf::rotate();
-        } catch (SessionAdminException | SessionReopenException $e) {
-            Log::error('Login: could not create the user session: ' . $e->getMessage());
+        } catch (\Throwable $e) {
+            // SessionAdminException, SessionReopenException, or the websocket lease (database)
+            Log::error('Login: could not create the user session: ' . $e::class . ': ' . $e->getMessage());
             try {
                 app()->sessionManager->terminate();
             } catch (\Throwable) {

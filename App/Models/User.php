@@ -114,8 +114,8 @@ class User extends Model
     /**
      * The user's credential version now (null when the user no longer exists).
      *
-     * The `credentials` middleware calls it with the session's user id:
-     * 'credentials:App\Models\User::currentCredentialVersion' in config/routes.php.
+     * Read, with the session's user id, by App\Support\Realtime::credentialVersion,
+     * the resolver of the `credentials` middleware in config/routes.php.
      *
      * @param int|string $id user id as stored in the session
      * @return int|null
@@ -130,7 +130,7 @@ class User extends Model
     /**
      * Sets a new password and bumps credential_version, which ends every other
      * session of the user (`credentials` middleware). In the request of the user's
-     * own change, call CredentialVersion::remember($newVersion) to keep that session.
+     * own change, call App\Support\Realtime::rememberCredentialVersion($newVersion) to keep that session.
      *
      * @return int the new credential version
      */

@@ -14,3 +14,11 @@
 <script src="/assets/js/drivers/engeen-swal2-driver.js"></script>
 <script src="/assets/app/shell.js"></script>
 <script>Engeen.setDialogDriver(EngeenSwal2Driver);</script>
+{% if realtime().tabmanager %}
+{# Optional per-tab session data (config "tabmanager"). Here, in the shell every navigation renders
+   first: the client registers the tab on DOMContentLoaded, which a view loaded later by fetch
+   never sees. Its endpoints are the app's /tabs/* (tabmanager's own /tabmanager/* open another
+   PHP session). engeen.js sends the tab id on every request. #}
+<script src="/assets/app/tabs.js"></script>
+<script src="/assets/js/tabmanager/seba1rx_tabmanagerclient.js"></script>
+{% endif %}

@@ -55,6 +55,31 @@ var Engeen = globalThis.Engeen ?? {
     _csrfToken: null,
 
     /**
+     * The header that tells the server which browser tab sends the request (seba1rx/tabmanager).
+     *
+     * Without it the server falls back to tabmanager's cookie, which every tab of the browser
+     * shares, so per-tab session data would mix. Empty when TabManagerClient is not on the
+     * page or has not assigned the tab id yet, and for a URL of another origin (the id is no
+     * business of another site, and the header would need CORS there).
+     *
+     * @param {string|null} [url] the request URL; null skips the origin check
+     * @returns {Object<string, string>}
+     */
+    tabHeaders: (url = null) => {
+        const client = typeof TabManagerClient !== 'undefined' ? TabManagerClient : globalThis.TabManagerClient;
+        const id = client?.tab?.id;
+        if (typeof id !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(id)) return {};
+        if (url !== null && typeof location !== 'undefined') {
+            try {
+                if (new URL(url, location.href).origin !== location.origin) return {};
+            } catch (e) {
+                return {};
+            }
+        }
+        return { 'X-TabManager-TabId': id };
+    },
+
+    /**
      * Sets the CSRF token explicitly (e.g. after the server rotates it).
      * @param {string|null} token
      */
@@ -135,7 +160,10 @@ var Engeen = globalThis.Engeen ?? {
 
             if (d) Engeen.console.debug(`sending ${method}`, Engeen.redact(arg.payload));
 
-            if (typeof arg.showLoading !== 'undefined') {
+            // Whether THIS call opened the loading dialog, so only it may close it afterwards (see
+            // executeCommands' closeOwnLoadingDialog parameter).
+            const ownsLoadingDialog = typeof arg.showLoading !== 'undefined';
+            if (ownsLoadingDialog) {
                 const title = (arg.showLoading === '' || arg.showLoading === null || arg.showLoading === true)
                     ? 'Processing request'
                     : arg.showLoading;
@@ -147,7 +175,7 @@ var Engeen = globalThis.Engeen ?? {
                 try { eval(arg.before_script); } catch (e) { Engeen.console.error(e.message, e.stack); }
             }
 
-            const headers = { 'X-Requested-With': 'fetch' };
+            const headers = { 'X-Requested-With': 'fetch', ...Engeen.tabHeaders(arg.url ?? '/') };
             if (method !== 'GET') {
                 const csrf = Engeen.csrfToken();
                 if (csrf) headers['X-CSRF-Token'] = csrf;
@@ -179,11 +207,11 @@ var Engeen = globalThis.Engeen ?? {
 
                 // 4xx/5xx answers of the framework carry commands (log + dialog): run them
                 if (Engeen.hasCommands(data)) {
-                    await Engeen.executeCommands(data);
+                    await Engeen.executeCommands(data, null, ownsLoadingDialog);
                 } else if (!res.ok || data === null) {
                     Engeen.request.onError(res.status, data);
                 } else {
-                    await Engeen.executeCommands(data);
+                    await Engeen.executeCommands(data, null, ownsLoadingDialog);
                 }
             }
 
@@ -325,9 +353,14 @@ var Engeen = globalThis.Engeen ?? {
      *
      * @param {Object} response
      * @param {string[]|null} [allowed] names of the commands that may run; null for all
+     * @param {boolean} [closeOwnLoadingDialog] close the loading dialog when this response carries none
+     *     of its own. Pass true only from the request that itself opened that loading dialog
+     *     (`Engeen.request.send` does, when called with `showLoading`): the dialog driver shows a single
+     *     dialog at a time, so closing it unconditionally here would also dismiss a dialog that a
+     *     concurrent, unrelated request opened and is still showing.
      * @returns {Promise<void>} resolves when every command ran
      */
-    executeCommands: async (response, allowed = null) => {
+    executeCommands: async (response, allowed = null, closeOwnLoadingDialog = false) => {
         if (Array.isArray(allowed)) {
             const dropped = Engeen.commandNames.filter((key) => typeof response[key] !== 'undefined' && !allowed.includes(key));
             if (dropped.length > 0) Engeen.console.warning(`Commands not allowed here were ignored: ${dropped.join(', ')}`);
@@ -459,7 +492,7 @@ var Engeen = globalThis.Engeen ?? {
 
         if (commands === 0) Engeen.console.warning('No response commands were processed');
 
-        Engeen.terminateDialog(response);
+        if (closeOwnLoadingDialog) Engeen.terminateDialog(response);
     },
 
     /**

@@ -50,6 +50,18 @@ if (\App\Support\Database::isConfigured()) {
     include APP_ROOT . '/config/eloquent.php';
 }
 
+// Optional real time (config "websocket" and "tabmanager", both off by default): with a switch
+// on and its package missing, this stops the boot with a message that says what to install.
+try {
+    \App\Support\Realtime::boot();
+} catch (\App\Support\RealtimeNotReady $e) {
+    if (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg') {
+        fwrite(STDERR, $e->getMessage() . PHP_EOL);
+        exit(1);
+    }
+    throw $e;   // public/index.php answers 500 (and says why under php -S)
+}
+
 date_default_timezone_set(env("APP_TIMEZONE", "America/Santiago"));
 
 // One error funnel. Warnings and notices become exceptions (silenced @ is respected),
@@ -81,6 +93,14 @@ if ($isCLI) {
         'sameSite' => $app->conf->session->sameSite ?? 'Lax',
         'trustedProxies' => array_values(array_filter((array) config('request.trusted_proxies', []), 'is_string')),
     ]);
+    // tabmanager on: per-tab session data, cleaned up after cleanup_seconds of inactivity (with
+    // websocket on, a tab still connected counts as alive). Set before activateSession(), which
+    // runs the cleanup.
+    $tabHandler = \App\Support\Realtime::tabHandler();
+    if ($tabHandler !== null) {
+        $engineSessionAdmin->setTabHandler($tabHandler);
+        $engineSessionAdmin->autoCleanupTabs = max(0, (int) config('tabmanager.cleanup_seconds', 1800));
+    }
     // not under request.api_prefixes: API clients get no session cookie
     if (\Exhaust\App::usesSession($app->request)) {
         $engineSessionAdmin->activateSession();

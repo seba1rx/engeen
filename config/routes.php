@@ -63,13 +63,19 @@ $routes
     ->middleware('csrf');
 
 // Authenticated area: guests are cut (auth), sessions opened before a password
-// change are ended (credentials), non-GET requests need the session's CSRF token
-// (csrf: engeen.js sends it from the meta tag) and answers are never cached (no_store).
-$routes->group(['middleware' => ['auth', 'credentials:App\Models\User::currentCredentialVersion', 'csrf'], 'no_store' => true], function (Route $r): void {
+// change are ended (credentials; with websocket on, also those replaced by a later
+// login on another browser, see App\Support\Realtime::credentialVersion), non-GET
+// requests need the session's CSRF token (csrf: engeen.js sends it from the meta tag)
+// and answers are never cached (no_store).
+$routes->group(['middleware' => ['auth', App\Support\Realtime::CREDENTIALS, 'csrf'], 'no_store' => true], function (Route $r): void {
     $r->get('/start', [App\Controllers\Wellcome::class, 'showStartPage'])->name('start');
     $r->get('/profile', [App\Controllers\UserController::class, 'showUserProfile'])->name('profile');
     $r->get('/users/{id}/edit', [App\Controllers\UserController::class, 'edit'])->name('user.edit');
 });
+
+// Optional real time (config "websocket" / "tabmanager", off by default): adds
+// /centrifugo/*, /websocket/ticket, /realtime/notify and /tabs/* only when on.
+App\Support\Realtime::routes($routes);
 
 /*
  * Example: a JSON API group (always reaches the controller, no X-Requested-With needed,

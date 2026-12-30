@@ -27,4 +27,7 @@ $twig->addGlobal(name: 'DEBUG_FRONTEND', value: DEBUG_FRONTEND);
 // A function, not a global: the token lives in the session, which starts after this file.
 $twig->addFunction(new \Twig\TwigFunction('csrf_meta', static fn (): string => \Exhaust\Security\Csrf::metaTag(), ['is_safe' => ['html']]));
 
+// {{ realtime().websocket }}, .tabmanager, .url: the optional real-time switches (never a secret)
+$twig->addFunction(new \Twig\TwigFunction('realtime', static fn (): array => \App\Support\Realtime::client()));
+
 return $twig;

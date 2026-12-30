@@ -10,7 +10,7 @@
         <div class="navbar-nav ms-auto align-items-center gap-2">
             <span class="navbar-text">{{ user.person.name ?? user.email }}</span>
             <a class="nav-link" href="#" onclick="Engeen.request.get({url: '/profile'}); return false;">Profile</a>
-            <a class="btn btn-outline-light btn-sm" href="#" onclick="Engeen.request.post({url: '/logout'}); return false;">Logout</a>
+            <a class="btn btn-outline-light btn-sm" href="#" onclick="window.EngeenRealtime?.stop(); Engeen.request.post({url: '/logout'}); return false;">Logout</a>
         </div>
     </nav>
 
@@ -18,7 +18,29 @@
         <div id="content_section">
             <h2 class="mb-2">Starter Page</h2>
             <p class="text-muted">You are logged in. Views are loaded into <code>#content_section</code> with <code>Commands::html()</code>.</p>
+            {% if realtime().websocket %}
+            <div class="card mt-4" id="realtime_card">
+                <div class="card-body">
+                    <h5 class="card-title">Real time</h5>
+                    <p class="card-text">Websocket: <strong id="realtime_status">connecting</strong>.
+                        The button asks the server for a notification that comes back through the websocket as a toast.
+                        Without the websocket server the page keeps working.</p>
+                    <button type="button" class="btn btn-primary btn-sm" id="realtime_notify" onclick="Engeen.request.post({url: '/realtime/notify'}); return false;">Send me a notification</button>
+                </div>
+            </div>
+            {% endif %}
         </div>
     </main>
+    {% if realtime().websocket %}
+    {# Optional real time (config "websocket"): the client, its engeen.js and tabmanager bridges,
+       and the app's start script, which reads the public URL from data-url. #}
+    <script src="/assets/libraries/centrifuge-5.8.0/centrifuge.js"></script>
+    <script src="/assets/js/exhaust-websocket/exhaust-websocket.js"></script>
+    <script src="/assets/js/exhaust-websocket/exhaust-websocket-engeen.js"></script>
+    {% if realtime().tabmanager %}
+    <script src="/assets/js/exhaust-websocket/exhaust-websocket-tabmanager.js"></script>
+    {% endif %}
+    <script src="/assets/app/realtime.js" data-url="{{ realtime().url }}"></script>
+    {% endif %}
 </body>
 </html>

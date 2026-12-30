@@ -12,7 +12,11 @@ declare(strict_types=1);
  * missing dependency is reported but never aborts the run (exit code 0, so
  * it can sit in composer scripts).
  *
- * Third-party libraries (Bootstrap, SweetAlert2) are committed under
+ * Also the browser clients of the optional packages, when they are installed:
+ * seba1rx/exhaust-websocket (public/assets/js/exhaust-websocket/) and
+ * seba1rx/tabmanager (public/assets/js/tabmanager/). Not installed: skipped.
+ *
+ * Third-party libraries (Bootstrap, SweetAlert2, centrifuge-js) are committed under
  * public/assets/libraries/ and are not touched here.
  */
 
@@ -37,6 +41,18 @@ foreach (glob($source . '/drivers/*.js') ?: [] as $driver) {
     $files['drivers/' . basename($driver)] = $driver;
 }
 
+// optional packages (config "websocket" / "tabmanager"): published only when installed
+foreach (optionalAssets($root) as $relative => $from) {
+    if (is_file($from)) {
+        $files[$relative] = $from;
+    }
+}
+foreach (array_unique(array_map('dirname', array_keys($files))) as $dir) {
+    if (!is_dir($target . '/' . $dir) && !mkdir($target . '/' . $dir, 0775, true) && !is_dir($target . '/' . $dir)) {
+        $say('warn', "Could not create {$target}/{$dir}");
+    }
+}
+
 $published = 0;
 foreach ($files as $relative => $from) {
     if (!is_file($from)) {
@@ -53,3 +69,22 @@ foreach ($files as $relative => $from) {
 
 $say('info', "{$published} file(s) published.");
 exit(0);
+
+/**
+ * Browser files of the optional packages, by target path under public/assets/js.
+ * tests/AssetsTest.php checks the same files.
+ *
+ * @param string $root app root
+ * @return array<string, string> relative target => source file
+ */
+function optionalAssets(string $root): array
+{
+    $ws = $root . '/vendor/seba1rx/exhaust-websocket/assets';
+
+    return [
+        'exhaust-websocket/exhaust-websocket.js' => $ws . '/exhaust-websocket.js',
+        'exhaust-websocket/exhaust-websocket-engeen.js' => $ws . '/exhaust-websocket-engeen.js',
+        'exhaust-websocket/exhaust-websocket-tabmanager.js' => $ws . '/exhaust-websocket-tabmanager.js',
+        'tabmanager/seba1rx_tabmanagerclient.js' => $root . '/vendor/seba1rx/tabmanager/assets/seba1rx_tabmanagerclient.js',
+    ];
+}

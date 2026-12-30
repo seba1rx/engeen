@@ -1,4 +1,6 @@
 <?php
+$websocketEnabled = (bool) env("WEBSOCKET_ENABLED", false);
+
 $dbconf = [
     "driver" => "mysql",
     "database" => env("DB_DATABASE"),
@@ -68,7 +70,12 @@ return [
         // Path prefixes that are a public API (API_PREFIXES="/api/", comma separated): no PHP
         // session there and every error, 404/405 included, is JSON. `auth` and `credentials`
         // need a session, so protect those routes with `token` or your own middleware.
-        "api_prefixes" => array_values(array_filter(array_map("trim", explode(",", (string) env("API_PREFIXES", ""))))),
+        // With websocket on, "centrifugo" is added: /centrifugo/* is called by Centrifugo without
+        // a cookie, and a forged connect must not create a session file.
+        "api_prefixes" => array_values(array_unique(array_merge(
+            array_filter(array_map("trim", explode(",", (string) env("API_PREFIXES", "")))),
+            $websocketEnabled ? ["centrifugo"] : [],
+        ))),
         /**
          * Paths the app ignores so the web server handles them directly
          * (e.g. static assets like js, css, images).
@@ -92,12 +99,35 @@ return [
             "0.0.0.0",
         ],
     ],
+    // Optional real time (seba1rx/exhaust-websocket + Centrifugo): server push to the browser.
+    // Off by default; the app works the same without it. Turning it on needs the package, a
+    // database and Centrifugo: see /documentation (Real time) and the llms.txt recipe.
+    // Secrets come from .env / the environment, never from this file.
     "websocket" => [
-        "library" => "thruway",
-        "service_ip" => "0.0.0.0",
-        "service_port" => "9090",
-        "service_url" => "dev.fw.local",
-        "service_protocol" => "wss",
+        "enabled" => $websocketEnabled,
+        // what the browser connects to: ws(s)://host[:port]/connection/websocket
+        "url" => env("WEBSOCKET_URL", ""),
+        // Centrifugo's internal API (loopback only, never published)
+        "api_url" => env("WEBSOCKET_API_URL", "http://127.0.0.1:8444"),
+        "api_key" => env("WEBSOCKET_API_KEY"),
+        // signs the single-use connection tickets (at least 32 bytes)
+        "ticket_key" => env("WEBSOCKET_TICKET_KEY"),
+        // Centrifugo sends it on every call to /centrifugo/* (at least 16 characters)
+        "proxy_secret" => env("WEBSOCKET_PROXY_SECRET"),
+        // how often Centrifugo renews each connection against PHP, in seconds
+        "refresh_seconds" => (int) env("WEBSOCKET_REFRESH_SECONDS", 60),
+        // must match `php bin/engeen websocket:table --prefix=`
+        "table_prefix" => "ws_",
+        // tenant of the logged-in user for the package's channels. A one-company app keeps a
+        // fixed name; with tenancy (llms.txt recipe 11) set null: your Tenant resolver decides.
+        "tenant" => "app",
+    ],
+    // Optional per-tab session data (seba1rx/tabmanager). Off by default. With websocket on too,
+    // the cleanup asks the websocket which tabs are alive, and a removed tab is told at once.
+    "tabmanager" => [
+        "enabled" => (bool) env("TABMANAGER_ENABLED", false),
+        // seconds an inactive tab keeps its data before the cleanup removes it (0 = never)
+        "cleanup_seconds" => (int) env("TABMANAGER_CLEANUP_SECONDS", 1800),
     ],
     "jwt" => [
         "uses_token" => false,

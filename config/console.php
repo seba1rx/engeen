@@ -20,6 +20,8 @@ return [
      */
     'commands' => [
         // App\Console\Commands\RefreshTokens::class,
+        // websocket on: websocket:maintain, websocket:table, websocket:config, websocket:metrics
+        ...App\Support\Realtime::commands(),
     ],
 
     /**
@@ -29,6 +31,8 @@ return [
      */
     'schedule' => function (Schedule $schedule): void {
         // $schedule->command('tokens:refresh')->everyMinutes(5)->withoutOverlapping();
+        // websocket on: websocket:maintain every minute (retries the outbox, purges old rows)
+        App\Support\Realtime::schedule($schedule);
         // $schedule->call(fn () => (new Exhaust\Idempotency\DatabaseIdempotencyStore())->prune())->daily()->name('prune-idempotency-keys');
     },
 ];
