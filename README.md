@@ -1,6 +1,6 @@
 # Engeen
 
-Opinionated SPA-oriented PHP skeleton built on [Exhaust](https://packagist.org/packages/seba1rx/exhaust) (`^1.9.0`) and [SessionAdmin](https://packagist.org/packages/seba1rx/sessionadmin) (`^3.1.0`).
+Opinionated SPA-oriented PHP skeleton built on [Exhaust](https://packagist.org/packages/seba1rx/exhaust) (`^1.10`) and [SessionAdmin](https://packagist.org/packages/seba1rx/sessionadmin) (`^3.1.0`).
 
 The browser asks for views with `fetch`; the backend answers with **Commands** (inject HTML, run a script, show a dialog) that `engeen.js` executes. API and webhook routes are plain JSON.
 
@@ -89,7 +89,7 @@ Consequence: **a browser navigation to `/login` or `/start` never reaches their 
 `config/routes.php`, with the aliases `get/post/put/patch/delete`:
 
 ```php
-$routes->group(['middleware' => ['auth', 'credentials:App\Models\User::currentCredentialVersion', 'csrf'], 'no_store' => true], function (Route $r): void {
+$routes->group(['middleware' => ['auth', 'credentials:App\Support\Realtime::credentialVersion', 'csrf'], 'no_store' => true], function (Route $r): void {
     $r->get('/start', [Wellcome::class, 'showStartPage'])->name('start');
 });
 $routes->get('/invoices/{id}/print', [Invoices::class, 'print'])->raw();   // own HTML on a browser GET
@@ -97,7 +97,7 @@ $routes->get('/invoices/{id}/print', [Invoices::class, 'print'])->raw();   // ow
 
 - **Route middlewares** implement `Exhaust\Contracts\RouteMiddlewareBlueprint` (`handle(Request, Closure $next)`) and *cut*: return a `Response` or throw an `HttpException`; the controller never runs.
   - `auth` (`App\Middlewares\RequireAuth`): redirect on navigation of raw routes, `401` for async and api.
-  - `credentials:App\Models\User::currentCredentialVersion` (Exhaust's `RequireCredentialVersion`, built-in alias): ends sessions opened before the user's last password change. The static method returns the user's current credential version, or null when the user no longer exists.
+  - `credentials:App\Support\Realtime::credentialVersion` (Exhaust's `RequireCredentialVersion`, built-in alias): ends sessions opened before the user's last password change (and, with the optional websocket on, a session replaced by a later login on another browser). It reads `User::currentCredentialVersion()`; null ends the session.
   - `csrf` (built in): non-GET requests need the session's token (`419` otherwise).
   - `throttle:max,seconds`, `token`, `hmac`, `ip`, `idempotent` (built in).
   Register app aliases in `bootstrap.php`, not in `routes.php` (`route:cache` skips `routes.php`), and keep specs as strings (closures can not be cached).
@@ -118,8 +118,8 @@ Console checks: `php bin/engeen route:check` (CI), `route:list`, `route:cache` o
 - `POST /login` (`Authenticate::verifyCredentials`) reads `userEmail`/`userPassword` with **`Request::rawString()`**. Exhaust casts the payload (`"123456"` → int, `"TRUE"` → bool, `"1.50"` → float), which would alter a password.
 - Passwords go through `Exhaust\Security\Password` (`hash`, `verify`, `needsRehash`): bcrypt that refuses passwords over 72 bytes instead of truncating them. Outdated hashes are upgraded at login.
 - **Brute force:** `Exhaust\Security\LoginThrottle`, `LOGIN_THROTTLE_ATTEMPTS` (5) failures per email + IP in 15 minutes and `LOGIN_THROTTLE_PER_IP` (50) per IP across emails. The attempt is counted **before** the password check, and a blocked email is not checked at all (429 + `Retry-After`). Counters live in `storage/cache` (one host); several hosts need a shared store.
-- **Credential version:** `users.credential_version` grows on every password change (`User::changePassword()`); the login stores it with `CredentialVersion::remember()`, and the `credentials` middleware ends older sessions.
-- **Contract to keep when replacing the demo:** count the attempt before checking the password, call `app()->sessionManager->createUserSession($userId)` inside a try/catch of `SessionAdminException`/`SessionReopenException` (then `terminate()` and a dialog), call `CredentialVersion::remember()`, answer one generic message for every failure, read secrets with `rawString()`.
+- **Credential version:** `users.credential_version` grows on every password change (`User::changePassword()`); the login stores it with `App\Support\Realtime::rememberCredentialVersion()`, and the `credentials:App\Support\Realtime::credentialVersion` middleware ends older sessions (with the optional websocket on, also a session replaced by a later login on another browser).
+- **Contract to keep when replacing the demo:** count the attempt before checking the password, call `app()->sessionManager->createUserSession($userId)` inside a try/catch of `\Throwable` (then `terminate()` and a dialog), call `Realtime::rememberCredentialVersion()` and `Realtime::beginSession()` (and `Realtime::endSession()` before the logout's `terminate()`), answer one generic message for every failure, read secrets with `rawString()`.
 - `POST /logout` calls `sessionManager->terminate()` and needs the CSRF token. `GET /logout` answers 405.
 - `App\Support\AuthSession::isAuthenticated()` / `userId()` are the only readers of the session keys (`$_SESSION['sessionadmin']['isUser'|'id_user']`).
 - **Client IP behind a proxy:** set `TRUSTED_PROXIES` (`request.trusted_proxies`, IPs or CIDR of your load balancer). Only then is `X-Forwarded-For` used; otherwise every user shares the proxy's IP in the throttles. IPv6 clients are grouped by /64.
@@ -165,9 +165,13 @@ A failing command prints one safe line and exits with 1; add `-v` for the whole 
 
 ## Frontend assets
 
-`public/assets/js/engeen.js` and `drivers/` are committed; `tests/AssetsTest.php` fails when they differ from `vendor/seba1rx/exhaust/resources/js`. After `composer update` run `php bin/publish-assets.php` (it never aborts if a dependency is missing). Third-party frontend libraries are committed under `public/assets/libraries/` with their licenses: Bootstrap 5.0.2 and SweetAlert2 11.26.26 (both MIT; the swal2 driver uses options that need SweetAlert2 ≥ 11.15). Every view includes them through `resources/engeen_templates/partials/head.html.twig`, with absolute paths. No commercial theme is needed.
+`public/assets/js/engeen.js` and `drivers/` are committed; `tests/AssetsTest.php` fails when they differ from `vendor/seba1rx/exhaust/resources/js`. After `composer update` run `php bin/publish-assets.php` (it never aborts if a dependency is missing). The browser clients of the optional real-time packages are published too, into `public/assets/js/exhaust-websocket/` and `public/assets/js/tabmanager/`. Third-party frontend libraries are committed under `public/assets/libraries/` with their licenses: Bootstrap 5.0.2, SweetAlert2 11.26.26 and centrifuge-js 5.8.0 (loaded only with the websocket on) (all MIT; the swal2 driver uses options that need SweetAlert2 ≥ 11.15). Every view includes them through `resources/engeen_templates/partials/head.html.twig`, with absolute paths. No commercial theme is needed.
 
 `engeen.js` notes: sends `X-CSRF-Token` from the meta tag (`Engeen.setCsrfToken()` to replace it), masks sensitive keys in its debug output (`Engeen.redact()`), `Engeen.executeCommands()` is async, `Engeen.request.onError(status, data)` is overridable, `Commands::script()` accumulates. Do not fire parallel requests while logging in (an in-flight request with the old session id can overwrite the new cookie).
+
+## Real time (optional)
+
+Off by default, and the skeleton installs and runs without either package: `seba1rx/exhaust-websocket` (server push through [Centrifugo](https://centrifugal.dev); `WEBSOCKET_ENABLED`) and `seba1rx/tabmanager` (session data per browser tab; `TABMANAGER_ENABLED`). Both are `require-dev` (for the skeleton's tests) and `suggest`: an app that turns one on moves it to `require` (`composer require seba1rx/exhaust-websocket seba1rx/tabmanager`). Then set the `WEBSOCKET_*` keys of `.env.example`, `php bin/engeen websocket:table`, `migrate`, `websocket:config` for Centrifugo, and keep `schedule:run` in cron. If Centrifugo goes down the app keeps working (publications wait in a queue, `/ready` stays 200). With the websocket on, the latest login of a user ends that user's session on other browsers. Step by step: the documentation page ("Real time") and recipe 12 of `llms.txt`. Browser check: `npx playwright test --project=realtime`.
 
 ---
 

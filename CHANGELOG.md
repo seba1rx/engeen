@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.6.0 (2026-12-29)
+
+Requires `seba1rx/exhaust` ^1.10. Optional: `seba1rx/exhaust-websocket` ^1.1.1 and `seba1rx/tabmanager` ^1.3 (`suggest`, and `require-dev` for the skeleton's own tests).
+
+### Added
+
+- Optional real time, off by default (`config/config.php` `websocket`, `WEBSOCKET_*` in `.env.example`): server push through Centrifugo with `seba1rx/exhaust-websocket`. When on: the package's services, `/ready` check (informative) and publication after the response; `/centrifugo/*` and `/websocket/ticket`; the device lease at login and logout; `websocket:maintain|table|config|metrics` and `websocket:maintain` in the schedule; on the start page, the client, its connection status and a demo button whose notification comes back as a toast (`POST /realtime/notify`). If Centrifugo is down the app keeps working. All in `App\Support\Realtime`.
+- Optional per-tab session data, off by default (`tabmanager`, `TABMANAGER_*`): `seba1rx/tabmanager` on the app session (`/tabs/*`, client in `partials/head.html.twig`, cleanup after `TABMANAGER_CLEANUP_SECONDS`). With the websocket on too, a connected tab is never cleaned up (also when hidden) and a removed tab is told at once. A tab left without data because the session itself ended (a logout in another tab, an expired session) says "Your session ended" and offers to sign in, not that it lost its data (`/tabs/tab-status` answers `authenticated`).
+- A switch on with its package, the database or a key missing stops the boot with a message that says what to install or set (CLI: one line, exit code 1).
+- `php bin/publish-assets.php` also publishes the browser clients of the optional packages when installed; centrifuge-js 5.8.0 is committed under `public/assets/libraries/`.
+- Documentation page section "Real time (optional)" and recipe 12 in `llms.txt`.
+- From exhaust 1.10: `app()->onTerminate()` (runs after the response is sent) and `engeen.js` sends `X-TabManager-TabId` when tabmanager is on the page (`public/assets/js/engeen.js` republished).
+
+### Fixed
+
+- From exhaust 1.9.1: a request without `showLoading` could close the loading dialog of another request.
+
+### Changed — check when upgrading
+
+- From exhaust 1.9.1: `Engeen.executeCommands(response, allowed)` no longer closes the loading dialog unless its third argument is `true`. Code that calls it by hand and relied on the dialog closing must pass `true`.
+- The `credentials` middleware of the authenticated area is `credentials:App\Support\Realtime::credentialVersion` (was `App\Models\User::currentCredentialVersion`), and the login stores the version with `Realtime::rememberCredentialVersion()`. With the websocket off the behavior is the same.
+- The old, unused `websocket` block of `config/config.php` (`library`, `service_ip`, `service_port`, `service_url`, `service_protocol`) is replaced by the new one.
+- A failure while creating the user session at login (any exception, not only `SessionAdminException`/`SessionReopenException`) now ends the half-made session and answers the "Could not log in" dialog.
+- With the websocket on, the latest login of a user ends that user's session on other browsers (one device per user, a rule of the package).
+
 ## 1.5.2 (2026-12-27)
 
 ### Fixed

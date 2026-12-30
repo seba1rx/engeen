@@ -1,8 +1,8 @@
 # Engeen
 
-> Opinionated SPA-oriented PHP skeleton on top of [Exhaust](vendor/seba1rx/exhaust/llms.txt) 1.9 and SessionAdmin 3. The browser requests views with `fetch`; controllers queue typed **Commands** (inject HTML, run a script, dialog...) that the `Engeen` JS client (`public/assets/js/engeen.js`) executes. API/webhook routes return plain JSON.
+> Opinionated SPA-oriented PHP skeleton on top of [Exhaust](vendor/seba1rx/exhaust/llms.txt) 1.10 and SessionAdmin 3. The browser requests views with `fetch`; controllers queue typed **Commands** (inject HTML, run a script, dialog...) that the `Engeen` JS client (`public/assets/js/engeen.js`) executes. API/webhook routes return plain JSON.
 
-PHP >= 8.4 · `seba1rx/exhaust ^1.9.0` · `seba1rx/sessionadmin ^3.1.0` · app code in namespace `App\` (PSR-4 from `App/`, capital A).
+PHP >= 8.4 · `seba1rx/exhaust ^1.10` · `seba1rx/sessionadmin ^3.1.0` · app code in namespace `App\` (PSR-4 from `App/`, capital A). Optional, off by default: `seba1rx/exhaust-websocket ^1.1.1` and `seba1rx/tabmanager ^1.3` (recipe 12).
 
 This file documents the **app layer** (this repo). Read [`vendor/seba1rx/exhaust/llms.txt`](vendor/seba1rx/exhaust/llms.txt) for engine internals. Never edit `vendor/`: report engine bugs.
 
@@ -78,7 +78,7 @@ class ReportController extends Controller {
 Link with `Engeen.request.get({url: '/reports'})`; a reload on `/reports` goes through the shell and works.
 
 ### 3. Guard routes
-Put them in the group `['middleware' => ['auth', 'credentials:App\Models\User::currentCredentialVersion', 'csrf'], 'no_store' => true]`. `auth`: 401 / redirect, controller never runs. `credentials` (built into exhaust 1.4.0+, takes a `Class::staticMethod` that returns the user's current version): ends sessions older than the last password change. `csrf`: non-GET needs `X-CSRF-Token` (419). `no_store`: `Cache-Control: no-store, private`. New guards implement `Exhaust\Contracts\RouteMiddlewareBlueprint`; register aliases in `bootstrap.php` (not `routes.php`: `route:cache` skips it) and keep specs as strings (`'Class:a,b'` works; closures can not be cached). The legacy `->middlewares([...])` + `Controller::__construct` loop does not exist here.
+Put them in the group `['middleware' => ['auth', 'credentials:App\Support\Realtime::credentialVersion', 'csrf'], 'no_store' => true]`. `auth`: 401 / redirect, controller never runs. `credentials` (built into exhaust 1.4.0+, takes a `Class::staticMethod` that returns the user's current version): ends sessions older than the last password change. `csrf`: non-GET needs `X-CSRF-Token` (419). `no_store`: `Cache-Control: no-store, private`. New guards implement `Exhaust\Contracts\RouteMiddlewareBlueprint`; register aliases in `bootstrap.php` (not `routes.php`: `route:cache` skips it) and keep specs as strings (`'Class:a,b'` works; closures can not be cached). The legacy `->middlewares([...])` + `Controller::__construct` loop does not exist here.
 
 ### 4. Who is logged in
 `App\Support\AuthSession::isAuthenticated()` / `userId()`. Never read `$_SESSION` keys directly.
@@ -90,9 +90,9 @@ Put them in the group `['middleware' => ['auth', 'credentials:App\Models\User::c
 The shipped login is a DEMO: the implementer is expected to replace the credential logic (`User::checkCredentials()` / `Authenticate::verifyCredentials()`). Keep this contract when rewriting it:
 1. `$attempt = $throttle->attempt($email, $request->clientIp())` BEFORE checking the password; `null` → 429 with `retryAfter()`.
 2. `Exhaust\Security\Password::verify()` (refuses > 72 bytes); `hash()` / `needsRehash()` to store.
-3. `createUserSession($id)` inside try/catch of `SessionAdminException` and `SessionReopenException` (`terminate()` + dialog), then `CredentialVersion::remember($user->credential_version)`, then `$attempt->succeeded()`.
+3. `createUserSession($id)` inside try/catch of `\Throwable` (`terminate()` + dialog), then `Realtime::rememberCredentialVersion($user->credential_version)` and `Realtime::beginSession()` (`App\Support\Realtime`; the session part of the optional websocket, a no-op when off), then `$attempt->succeeded()`.
 4. One generic message for every failure.
-Password change: `User::changePassword($id, $new)` bumps `credential_version` (other sessions end); in the same request call `CredentialVersion::remember($newVersion)` to keep the current one. `POST /logout` → `terminate()`, needs the CSRF token. Never a GET logout; never `readOnlySession()` on these routes.
+Password change: `User::changePassword($id, $new)` bumps `credential_version` (other sessions end); in the same request call `Realtime::rememberCredentialVersion($newVersion)` to keep the current one (not `CredentialVersion::remember()`: with the websocket on that key holds its lease). `POST /logout` → `Realtime::endSession()` then `terminate()`, needs the CSRF token. Never a GET logout; never `readOnlySession()` on these routes.
 
 ### 7. CSRF
 Templates print `{{ csrf_meta() }}` in `<head>` (shell, login, starter already do); engeen.js sends it. After `Csrf::rotate()`, push the new token: `Commands::script('Engeen.setCsrfToken(' . json_encode($token) . ')')`. `request.csrf` (global) is ON: every non-GET spa request needs the token, POST /login included (419 without it); needs sessionadmin >= 3.0.4 (guest sessions keep their token). The `csrf` middleware on the authenticated group and POST /logout stays as a second layer. api/raw routes are not checked.
@@ -358,6 +358,26 @@ Rules:
 - Cache keys and files with company data must include the company id.
 - Test it with two companies: every route with an id, called with the other company's id, answers 404 and changes nothing.
 
+### 12. Optional: real time (websocket) and per-tab data (tabmanager)
+Off by default (`config/config.php` `websocket.enabled` / `tabmanager.enabled`, from `WEBSOCKET_ENABLED` / `TABMANAGER_ENABLED`); with both off no class of either package is loaded (`tests/Realtime/RealtimeOffTest.php`). Everything goes through `App\Support\Realtime`; do not call the packages from `bootstrap.php` or the routes directly.
+
+Turn the websocket on:
+1. `composer require seba1rx/exhaust-websocket seba1rx/tabmanager` (into `require`: the skeleton lists them only as `require-dev` + `suggest`), then `php bin/publish-assets.php`.
+2. `.env`: `WEBSOCKET_ENABLED=true`, `WEBSOCKET_URL` (browser: `wss://host/connection/websocket`), `WEBSOCKET_API_URL` (Centrifugo internal API, loopback, default `http://127.0.0.1:8444`), `WEBSOCKET_API_KEY` (>= 16), `WEBSOCKET_TICKET_KEY` (>= 32 bytes), `WEBSOCKET_PROXY_SECRET` (>= 16). Never in `config/`. Needs `DB_*`.
+3. `php bin/engeen websocket:table && php bin/engeen migrate` (five `ws_` tables).
+4. `php bin/engeen websocket:config --secrets=secrets.json --app-url=http://127.0.0.1:8080 --origins=https://app.example.com --out=centrifugo.json` (`secrets.json`: `api_key`, `proxy_secret`), run Centrifugo >= 6.10.5 behind a TLS proxy; never publish its internal port.
+5. `schedule:run` in cron every minute: it now runs `websocket:maintain` (retries the outbox, purges rows).
+
+What is wired when on: `Realtime::boot()` (services on the app's PDO, opened lazily; `Websocket::health()`: `/ready` stays 200 with Centrifugo down; `Websocket::flushAfterResponse()`); a switch on with its package, the database or a key missing stops the boot with `App\Support\RealtimeNotReady` (CLI: one line, exit 1). `Realtime::routes()`: `/centrifugo/*` (proxy secret, no session: `centrifugo` is appended to `request.api_prefixes`), `/websocket/ticket` (`csrf` + credentials), demo `POST /realtime/notify`, `/tabs/*` (tabmanager endpoints on the app session; tabmanager's own `/tabmanager/*` open another PHP session, never point the client there). Login calls `Realtime::rememberCredentialVersion()` + `Realtime::beginSession()` (device lease: **the latest login of a user ends that user's session on other browsers**); logout calls `Realtime::endSession()` first. Commands `websocket:maintain|table|config|metrics` and the schedule only when on.
+
+- Credentials: the auth group uses `credentials:App\Support\Realtime::credentialVersion` (password version, plus the lease when on). Use it on your own protected routes too, and after the user's own password change call `Realtime::rememberCredentialVersion($new)`, never `CredentialVersion::remember()` (the package keeps its lease version under that key).
+- Tenant: `websocket.tenant` (`"app"`) is set for logged-in users through `Tenant::resolveUsing()`. With tenancy (recipe 11) set it to `null` and keep your resolver session-based: the tab cleanup runs inside `activateSession()`, before any middleware.
+- Publish after your transaction: `Websocket::services()->publisher->publish(Channels::user(Realtime::identity()), Push::new()->toast('success', 'Done', 4000)->toArray())` (`ExhaustWebsocket\Channels`, `ExhaustWebsocket\Engeen\Push`). It is queued and sent after the response; with Centrifugo down it waits for `websocket:maintain`. Text, never HTML: the browser bridge shows it as text and only from `user:` channels.
+- Browser: `main/starter.html.twig` loads `centrifuge.js` (committed, `public/assets/libraries/centrifuge-5.8.0/`), the package clients (`public/assets/js/exhaust-websocket/`) and `public/assets/app/realtime.js` (`window.EngeenRealtime.ws`; `EngeenRealtime.stop()` before a logout). Status in `#realtime_status`.
+- tabmanager on: `partials/head.html.twig` loads `public/assets/app/tabs.js` and the client in the shell (its init runs on `DOMContentLoaded`, which a view rendered later never sees); `engeen.js` sends `X-TabManager-TabId`. Data: `app()->sessionManager->tabHandler->set()/get()`. Cleanup after `TABMANAGER_CLEANUP_SECONDS` (1800) of inactivity; with the websocket on a connected tab counts as alive (hidden tabs keep their data) and a removed tab gets `tabmanager:session-lost` at once (dialog in `tabs.js`). `TabManagerClient` is a global `const`, never `window.TabManagerClient`.
+- If Centrifugo is down: HTTP keeps working, the client retries, tabmanager falls back to its HTTP heartbeat.
+- Tests: `tests/Realtime/RealtimeOnTest.php` (on, no Centrifugo), `npx playwright test --project=realtime` (downloads Centrifugo into `storage/temp/centrifugo/`, ports `E2E_PORT + 2` and `E2E_WS_PORT` (8771) + 1).
+
 ---
 
 ## Security rules of this skeleton
@@ -379,6 +399,7 @@ The skeleton's demo content discloses what the app is built with. When asked to 
 3. Delete `bin/seed.php` (demo account with a public password), replace the landing page and `website` in `config/config.php` (a new heading needs the test `base route renders the landing` updated in `tests/e2e/flow.spec.ts` and `tests/e2e/no-db.spec.ts`), and delete the "Demo login" note in `resources/engeen_templates/login/login.html.twig`.
 4. `APP_ENV=production`, `debug.*` and `exception.show_detail` `false`, only `public/` served, HTTPS (`TRUSTED_PROXIES` behind a proxy).
 5. `expose_php = Off` in `php.ini`; consider a `Content-Security-Policy` through `app()->onResponse()` (test it in a browser: `engeen.js` uses `eval` and templates have inline scripts); restrict `/health` and `/ready` in the web server or set `health.enabled` to `false` (then delete `test_health_is_alive_and_json` and `test_ready_checks_the_database` from `tests/ConsoleAndHealthTest.php`, take `/health` out of the paths in `tests/CleanInstallTest.php` and delete the `/ready` test in `tests/e2e/flow.spec.ts`).
+6. Real time on (recipe 12): replace the demo notification (`POST /realtime/notify` in `App\Support\Realtime::routes()`, `App/Controllers/RealtimeController.php`, the `#realtime_card` of `main/starter.html.twig`; then the toast test of `tests/e2e/realtime.spec.ts` and the notify assertions of `tests/Realtime/RealtimeOnTest.php`), serve Centrifugo through TLS (`wss://`), keep its internal port on loopback, and keep `schedule:run` in cron.
 
 ---
 
@@ -398,7 +419,7 @@ A failing command prints one line and exits 1 (`-v` for the trace). The bootstra
 
 ---
 
-## Engine notes (exhaust 1.9.0 / sessionadmin 3.1.0)
+## Engine notes (exhaust 1.10 / sessionadmin 3.1.0)
 
 - The request payload casts `"42"` to int and `"1.10"` to float. List codes, document numbers and names in `request.text_fields` (`config/config.php`, names or `prefix*`) to keep them as sent, at any depth.
 - `new LoginThrottle(maxPerIdentifier: 100)` also limits one identifier across every IP (off by default: it lets anyone block a user, so offer `clearIdentifier()`). With several hosts pass `store: new \Exhaust\Cache\DatabaseCache()` (create its table in a migration with `\Exhaust\Cache\DatabaseCache::createTable($this->schema())`).

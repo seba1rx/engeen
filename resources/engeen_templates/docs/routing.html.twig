@@ -17,7 +17,7 @@ $routes->delete('/orders/{id}', [App\Controllers\OrderController::class, 'destro
 {{ doc.file('config/routes.php', 'already present; shown here for reference') }}
 <pre><code>{% apply escape %}{% verbatim %}// guests are cut (auth), sessions opened before a password change end (credentials),
 // non-GET requests need the CSRF token (csrf), answers are never cached (no_store)
-$routes->group(['middleware' => ['auth', 'credentials:App\Models\User::currentCredentialVersion', 'csrf'], 'no_store' => true], function (Route $r): void {
+$routes->group(['middleware' => ['auth', 'credentials:App\Support\Realtime::credentialVersion', 'csrf'], 'no_store' => true], function (Route $r): void {
     $r->get('/start', [App\Controllers\Wellcome::class, 'showStartPage'])->name('start');
     $r->get('/profile', [App\Controllers\UserController::class, 'showUserProfile'])->name('profile');
     $r->get('/users/{id}/edit', [App\Controllers\UserController::class, 'edit'])->name('user.edit');
@@ -67,7 +67,7 @@ $routes->post('/webhooks/payments', [App\Controllers\PaymentWebhook::class, 'rec
     <thead><tr><th>Alias</th><th>Defined in</th><th>Purpose</th></tr></thead>
     <tbody>
         <tr><td><code>auth</code></td><td><code>App/Middlewares/RequireAuth.php</code></td><td>401 to guests (a plain browser navigation to a non-api route is redirected to <code>/login</code>)</td></tr>
-        <tr><td><code>credentials:App\Models\User::currentCredentialVersion</code></td><td>exhaust</td><td>ends sessions opened before a password change; the static method returns the user's current credential version (null when the user no longer exists)</td></tr>
+        <tr><td><code>credentials:App\Support\Realtime::credentialVersion</code></td><td>exhaust</td><td>ends sessions opened before a password change; (with the optional websocket on, also a session replaced by a later login elsewhere); it reads <code>User::currentCredentialVersion()</code>, null ends the session</td></tr>
         <tr><td><code>csrf</code></td><td>exhaust</td><td>checks the <code>X-CSRF-Token</code> header (419 when it is wrong)</td></tr>
         <tr><td><code>throttle:60,60</code></td><td>exhaust</td><td>60 requests per 60 seconds per IP (429 + <code>Retry-After</code>)</td></tr>
         <tr><td><code>token:...</code>, <code>hmac:...</code>, <code>ip:10.0.0.0/8</code>, <code>idempotent:Idempotency-Key</code></td><td>exhaust</td><td>API token, HMAC signature of the body, IP allowlist, idempotent webhooks</td></tr>
@@ -111,7 +111,7 @@ final class RequireAdmin implements RouteMiddlewareBlueprint
 <pre><code>{% apply escape %}{% verbatim %}php bin/engeen make:controller AdminController{% endverbatim %}{% endapply %}</code></pre>
 <p><strong>5.</strong> Use the alias on its route.</p>
 {{ doc.file('config/routes.php', 'before <code>return $routes-&gt;all();</code>') }}
-<pre><code>{% apply escape %}{% verbatim %}$routes->group(['middleware' => ['auth', 'credentials:App\Models\User::currentCredentialVersion', 'csrf', 'admin'], 'no_store' => true], function (Route $r): void {
+<pre><code>{% apply escape %}{% verbatim %}$routes->group(['middleware' => ['auth', 'credentials:App\Support\Realtime::credentialVersion', 'csrf', 'admin'], 'no_store' => true], function (Route $r): void {
     $r->get('/admin', [App\Controllers\AdminController::class, 'index'])->name('admin');
 });{% endverbatim %}{% endapply %}</code></pre>
 

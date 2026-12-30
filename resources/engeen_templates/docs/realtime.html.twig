@@ -1,0 +1,115 @@
+{% import 'docs/_macros.html.twig' as doc %}
+<p>
+    Two optional packages, <strong>off by default</strong>. The app installs, boots and works the same without them.
+</p>
+<ul>
+    <li><code>seba1rx/exhaust-websocket</code> (config <code>websocket</code>): the server pushes to the browser through
+        <a href="https://centrifugal.dev" target="_blank" rel="noopener">Centrifugo</a>. PHP still answers one request at a
+        time: Centrifugo keeps the connections and asks PHP who may connect. The start page shows it working: a button asks
+        for a notification, and it comes back as a toast in every tab of the user.</li>
+    <li><code>seba1rx/tabmanager</code> (config <code>tabmanager</code>): session data per browser tab. With the websocket
+        on too, the cleanup of inactive tabs asks the websocket which tabs are still open (a hidden tab is not removed), and a
+        tab whose data was removed is told at once.</li>
+</ul>
+<p>
+    <strong>If Centrifugo goes down, the app keeps working.</strong> Pages, logins and forms do not wait for it; what was
+    published waits in a queue (the <code>ws_outbox</code> table) and <code>websocket:maintain</code> sends it later;
+    <code>/ready</code> stays 200 and lists the <code>websocket</code> check as skipped; the browser retries in the background
+    and tabmanager goes back to its HTTP heartbeat.
+</p>
+
+<h3>Turn the websocket on</h3>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}composer require seba1rx/exhaust-websocket seba1rx/tabmanager   # into "require": production installs them too
+php bin/publish-assets.php                                      # their browser clients, into public/assets/js/{% endverbatim %}{% endapply %}</code></pre>
+<p>
+    The skeleton lists both as <code>require-dev</code> (for its own tests) and <code>suggest</code>. An app that turns them on
+    needs them in <code>require</code>: <code>composer install --no-dev</code> leaves dev packages out, and then the boot stops
+    with a message that says what to install.
+</p>
+{{ doc.file('.env', 'the values; never commit them. Generate each key with <code>php -r "echo bin2hex(random_bytes(32));"</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}WEBSOCKET_ENABLED=true
+WEBSOCKET_URL=wss://app.example.com/connection/websocket   # what the browser connects to
+WEBSOCKET_API_URL=http://127.0.0.1:8444                     # Centrifugo's internal API: loopback only
+WEBSOCKET_API_KEY=...                                       # at least 16 characters
+WEBSOCKET_TICKET_KEY=...                                    # at least 32 bytes
+WEBSOCKET_PROXY_SECRET=...                                  # at least 16 characters
+# optional
+TABMANAGER_ENABLED=true
+TABMANAGER_CLEANUP_SECONDS=1800{% endverbatim %}{% endapply %}</code></pre>
+<p>
+    It needs the database (<code>DB_*</code>): the package keeps its state in five tables. With
+    <code>WEBSOCKET_ENABLED=true</code> the <code>websocket:*</code> commands appear in <code>php bin/engeen list</code>:
+</p>
+{{ doc.terminal() }}
+<pre><code>{% apply escape %}{% verbatim %}php bin/engeen websocket:table      # writes database/migrations/..._create_websocket_tables.php
+php bin/engeen migrate
+
+# Centrifugo's configuration. secrets.json holds {"api_key": "...", "proxy_secret": "..."} (the same values as .env);
+# the generated file contains them too and is written with mode 0600.
+php bin/engeen websocket:config --secrets=/etc/centrifugo/secrets.json \
+    --app-url=http://127.0.0.1:8080 --origins=https://app.example.com --out=/etc/centrifugo/centrifugo.json
+centrifugo -c /etc/centrifugo/centrifugo.json{% endverbatim %}{% endapply %}</code></pre>
+<ul>
+    <li><code>--app-url</code> is where Centrifugo reaches PHP (<code>/centrifugo/connect|refresh|rpc</code>, protected by the
+        proxy secret, without a session). <code>--origins</code> are the exact origins of your pages (no <code>*</code>).</li>
+    <li>Without <code>--cert</code>/<code>--key</code> Centrifugo speaks plain HTTP: put it behind your TLS proxy
+        (<code>wss://</code>). Never publish the internal port (8444 by default).</li>
+    <li>Get the Centrifugo binary (6.10.5 or later) from its releases page;
+        <code>vendor/seba1rx/exhaust-websocket/docs/DESPLIEGUE.md</code> has nginx and systemd examples.</li>
+    <li><code>php bin/engeen schedule:run</code> in cron every minute (see Console) now also runs
+        <code>websocket:maintain</code>: it retries what could not be published and purges old rows.</li>
+    <li>If you cache the routes (<code>route:cache</code>), cache them again after switching it on or off.</li>
+</ul>
+
+<h3>What the skeleton does when it is on</h3>
+<ul>
+    <li><code>bootstrap.php</code> calls <code>App\Support\Realtime::boot()</code>: the package's services on the app's own
+        database connection, the <code>websocket</code> check of <code>/ready</code>, and publication after the response is
+        sent. A switch on with its package, the database or a key missing stops the boot with a clear message.</li>
+    <li><code>config/routes.php</code> calls <code>Realtime::routes()</code>: <code>/centrifugo/*</code>,
+        <code>/websocket/ticket</code> (CSRF token and a logged-in, current session), the demo <code>/realtime/notify</code>
+        and, with tabmanager, <code>/tabs/*</code>. <code>/centrifugo</code> is added to <code>request.api_prefixes</code>, so
+        Centrifugo's calls open no session.</li>
+    <li>The login takes the user's device lease and the logout releases it (<code>Realtime::beginSession()</code>,
+        <code>endSession()</code>). <strong>The latest login wins:</strong> logging in on another browser ends the session on
+        the first one (401 on its next request) and closes its connection.</li>
+    <li>The authenticated area checks <code>credentials:App\Support\Realtime::credentialVersion</code>: the password version,
+        as before, plus the device lease when the websocket is on. After the user's own password change call
+        <code>Realtime::rememberCredentialVersion($newVersion)</code> instead of <code>CredentialVersion::remember()</code>.</li>
+    <li>The channels carry the tenant of the session: <code>websocket.tenant</code> (<code>"app"</code>) for a one-company app.
+        With several companies (llms.txt, recipe 11) set it to <code>null</code>: your <code>Tenant::resolveUsing()</code>
+        decides, and it must work from the session, because the tab cleanup runs while the session opens.</li>
+</ul>
+
+<h3>Publish from your code</h3>
+{{ doc.file('a controller of yours', 'after the transaction that changed the data; see <code>App\\Controllers\\RealtimeController</code>') }}
+<pre><code>{% apply escape %}{% verbatim %}use App\Support\Realtime;
+use ExhaustWebsocket\Channels;
+use ExhaustWebsocket\Engeen\Push;
+use ExhaustWebsocket\Exhaust\Websocket;
+
+Websocket::services()->publisher->publish(Channels::user(Realtime::identity()), Push::new()
+    ->toast('success', 'Import finished', 4000)    // plain text: the browser shows it as text, never as HTML
+    ->toArray());                                  // queued; sent after the response{% endverbatim %}{% endapply %}</code></pre>
+<p>
+    The browser part is <code>public/assets/app/realtime.js</code>, loaded by <code>main/starter.html.twig</code> only when the
+    websocket is on: it accepts toasts, console lines and text from <code>user:</code> channels only. Load the same scripts
+    in your own layouts (copy the block at the end of the start page).
+</p>
+
+<h3>tabmanager</h3>
+<p>
+    <code>partials/head.html.twig</code> loads the tabmanager client in the shell (it must run before the page finishes loading)
+    and points it at <code>/tabs/*</code>, which run inside the app's session; <code>engeen.js</code> sends the tab id on every
+    request. Read and write a tab's data with <code>app()-&gt;sessionManager-&gt;tabHandler-&gt;get()</code> /
+    <code>set()</code>. When the data of a tab is removed, <code>public/assets/app/tabs.js</code> shows a dialog that offers a
+    reload; change it there.
+</p>
+
+<h3>Try it locally</h3>
+<p>
+    <code>npx playwright test --project=realtime</code> does all of it against <code>engeen_test</code>: it downloads Centrifugo
+    (<code>tests/e2e/get-centrifugo.sh</code>), writes its configuration with <code>websocket:config</code>, and checks the toast,
+    a Centrifugo outage, a hidden tab and a removed tab.
+</p>

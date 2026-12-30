@@ -20,7 +20,8 @@ if ($attempt === null) { /* 429: blocked, do not check the password */ }
 if (!Password::verify($password, $user?->password)) { /* one generic "Wrong credentials" */ }
 
 app()->sessionManager->createUserSession($user->id);
-CredentialVersion::remember($user->credential_version);   // grows on every password change
+Realtime::rememberCredentialVersion($user->credential_version);   // grows on every password change
+Realtime::beginSession();                                  // websocket on: device lease (else nothing)
 Csrf::rotate();                                           // a token seen while logged out stops working
 $attempt->succeeded();{% endverbatim %}{% endapply %}</code></pre>
 <ul>

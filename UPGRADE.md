@@ -2,6 +2,18 @@
 
 `composer update` only updates `vendor/`. **Your copies of controllers, middlewares, routes, templates and config are not touched**: apply these changes by hand. The reference for each file is this repository.
 
+## 1.5.2 → 1.6.0 (exhaust 1.10, optional real time)
+
+- [ ] `composer require seba1rx/exhaust:^1.10 -W`, then `php bin/publish-assets.php`. Read `vendor/seba1rx/exhaust/UPGRADE.md`, sections "1.9.0 → 1.9.1" and "1.9.1 → 1.10.0".
+- [ ] Copy `App/Support/Realtime.php`, `App/Support/RealtimeNotReady.php`, `App/Controllers/RealtimeController.php`, `App/Controllers/TabsController.php`, `public/assets/app/realtime.js`, `public/assets/app/tabs.js` and `resources/engeen_templates/docs/realtime.html.twig` (only if you kept the documentation page).
+- [ ] `config/config.php`: add `$websocketEnabled = (bool) env("WEBSOCKET_ENABLED", false);` at the top, replace the `websocket` block with the new one, add the `tabmanager` block, and append `centrifugo` to `request.api_prefixes` when `$websocketEnabled` (copy those parts).
+- [ ] `bootstrap.php`: the `Realtime::boot()` block before `date_default_timezone_set(...)`, and the `Realtime::tabHandler()` block before `activateSession()` (copy both).
+- [ ] `config/routes.php`: `App\Support\Realtime::CREDENTIALS` instead of `'credentials:App\Models\User::currentCredentialVersion'` in the authenticated group (and in your own protected routes), and `App\Support\Realtime::routes($routes);` before `return`. Run `route:cache` again if you cache routes.
+- [ ] `config/console.php`: `...App\Support\Realtime::commands(),` in `commands` and `App\Support\Realtime::schedule($schedule);` in `schedule`.
+- [ ] `config/templating/twig.php`: the `realtime` function. Templates: the `realtime().tabmanager` block at the end of `partials/head.html.twig`, and the `realtime().websocket` blocks of `main/starter.html.twig` plus `window.EngeenRealtime?.stop();` in its Logout link.
+- [ ] Login (`Authenticate`): `Realtime::rememberCredentialVersion(...)` instead of `CredentialVersion::remember(...)`, then `Realtime::beginSession()`, and catch `\Throwable` around them. Logout (`Wellcome::logout()`): `Realtime::endSession()` in its own try/catch before `terminate()`. Your own password change: `Realtime::rememberCredentialVersion($new)`.
+- [ ] To turn the real time on: `composer require seba1rx/exhaust-websocket seba1rx/tabmanager`, `php bin/publish-assets.php`, the `WEBSOCKET_*` / `TABMANAGER_*` keys of `.env.example`, then `php bin/engeen websocket:table`, `migrate` and `websocket:config` (documentation page, "Real time").
+
 ## 1.5.1 → 1.5.2
 
 - [ ] In `App/Models/Person.php` remove `protected $dateFormat = 'U';`. Keep it only if your own `people.created_at` and `updated_at` columns are integers; in that case `birth_date` needs another solution, because that setting also applies to it.
