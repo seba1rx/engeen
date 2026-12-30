@@ -25,11 +25,11 @@
     "require-dev": {
         "phpunit/phpunit": "^12.1",
         "seba1rx/exhaust-websocket": "^1.1.1",
-        "seba1rx/tabmanager": "^1.3"
+        "seba1rx/tabmanager": "^1.4"
     },
     "suggest": {
         "seba1rx/exhaust-websocket": "^1.1.1: optional server push through Centrifugo (config websocket.enabled)",
-        "seba1rx/tabmanager": "^1.3: optional per-tab session data (config tabmanager.enabled)"
+        "seba1rx/tabmanager": "^1.4: optional per-tab session data (config tabmanager.enabled)"
     },
     "scripts": {
         "post-create-project-cmd": [

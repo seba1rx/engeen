@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 defined('APP_ROOT') || define('APP_ROOT', realpath(__DIR__));
 
+// seba1rx/tabmanager (optional) answers /tabmanager/* from Composer's autoloader, with a native
+// PHP session outside this app's session and middlewares. The app serves its tab routes itself
+// (/tabs/*, App\Controllers\TabsController), so those stay off. Must run before the autoloader.
+defined('TABMANAGER_ENDPOINTS') || define('TABMANAGER_ENDPOINTS', false);
+
 require_once APP_ROOT . '/vendor/autoload.php';
 
 // .env (and the process environment). Optional: without DB_* the app still boots

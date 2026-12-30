@@ -132,6 +132,20 @@ final class RealtimeOnTest extends ServerTestCase
         $this->assertFalse($this->request('GET', '/tabs/tab-status', $headers, null, $this->guestSession())->json()['indexed']);
         $this->request('POST', '/tabs/new-tab', [], ['tab_id' => 'not-a-uuid'], $session);
         $this->assertFalse($this->request('GET', '/tabs/tab-status', ['X-TabManager-TabId' => 'not-a-uuid'], null, $session)->json()['indexed']);
+
+        // tabs.js tells an ended session from a cleaned-up tab
+        $this->assertTrue($this->request('GET', '/tabs/tab-status', $headers, null, $session)->json()['authenticated']);
+        $this->assertFalse($this->request('GET', '/tabs/tab-status', $headers, null, $this->guestSession())->json()['authenticated']);
+    }
+
+    public function test_tabmanager_own_endpoints_are_off_and_reach_the_app_router(): void
+    {
+        // bootstrap.php defines TABMANAGER_ENDPOINTS=false: tabmanager's autoload bootstrap does
+        // not answer with its native session; the app's router does (404)
+        $r = $this->request('GET', '/tabmanager/tab-status', ['X-TabManager-TabId' => self::TAB, 'X-Requested-With' => 'fetch']);
+        $this->assertSame(404, $r->status, $r->body);
+        $this->assertStringNotContainsString('"indexed"', $r->body);
+        $this->assertStringNotContainsString('PHPSESSID', implode("\n", $r->headers));
     }
 
     public function test_the_centrifugo_proxy_needs_the_secret_and_opens_no_session(): void
