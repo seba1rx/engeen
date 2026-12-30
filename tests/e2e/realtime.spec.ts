@@ -47,7 +47,8 @@ test.beforeAll(async () => {
   try {
     execFileSync(join(root, 'tests/e2e/get-centrifugo.sh'), { stdio: 'pipe' });
   } catch (e) {
-    ready = `Centrifugo could not be downloaded: NOT verified (${String(e).slice(0, 200)})`;
+    const reason = (e as { stderr?: Buffer }).stderr?.toString().trim() || String(e);
+    ready = `Centrifugo could not be downloaded: NOT verified (${reason.slice(0, 200)})`;
     return;
   }
   mkdirSync(dir, { recursive: true });
@@ -142,7 +143,7 @@ test('a logout in one tab does not tell the other tabs that they lost their data
   await expect(page.getByText('Session terminated')).toBeVisible();
   await page.waitForURL('**/login', { timeout: 10_000 });
   // the server cut every connection of the session (reason `logout`): the bridge lets go of tabmanager
-  await expect(other.locator('#realtime_status')).not.toHaveText('connected', { timeout: 15_000 });
+  await expect(other.locator('#realtime_status')).toHaveText('signed out', { timeout: 15_000 });
   await other.waitForTimeout(6000);
   await expect(other.getByText('This tab lost its data')).toHaveCount(0);
   expect([...problems, ...otherProblems].filter((p) => !p.includes('status of 401'))).toEqual([]);
@@ -167,6 +168,24 @@ test('a tab hidden during a logout in another tab says the session ended, not th
   await expect(other.getByText('This tab lost its data')).toHaveCount(0);
   await other.getByRole('button', { name: 'Sign in' }).click();
   await other.waitForURL('**/login', { timeout: 10_000 });
+});
+
+test('a login on another browser signs out the first one', async ({ browser, page }) => {
+  await login(page);
+  await expect(page.locator('#realtime_status')).toHaveText('connected', { timeout: 15_000 });
+
+  const otherBrowser = await browser.newContext();
+  try {
+    const second = await otherBrowser.newPage();
+    await login(second);
+    await expect(second.locator('#realtime_status')).toHaveText('connected', { timeout: 15_000 });
+
+    // one device per user: the server closes the first browser's connection (session_replaced)
+    await expect(page.locator('#realtime_status')).toHaveText('signed out', { timeout: 30_000 });
+    await expect(page.getByText('This tab lost its data')).toHaveCount(0);
+  } finally {
+    await otherBrowser.close();
+  }
 });
 
 test('with Centrifugo stopped the app keeps working', async ({ page }) => {

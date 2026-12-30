@@ -46,7 +46,9 @@
     ws.addEventListener('connected', () => { connectedOnce = true; status('connected'); });
     // a lost connection: centrifuge-js retries in the background (`connecting`)
     ws.addEventListener('connecting', () => status(connectedOnce ? 'offline' : 'connecting'));
-    ws.addEventListener('disconnected', () => status('offline'));
+    // the server closed it because the session ended (logout in another tab, a login on another
+    // browser): not a connection problem
+    ws.addEventListener('disconnected', (e) => status(['logout', 'session_replaced'].includes(e.detail?.reason) ? 'signed out' : 'offline'));
     ws.addEventListener('unavailable', () => status('offline'));
     // 401/419 on the ticket: the session ended (logout, password change, another login); the
     // next request of the page shows it
