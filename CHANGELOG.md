@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.2 (unreleased)
+
+### Fixed
+
+- With the websocket on, a tab whose session the server ended (a logout in another tab, a login on another browser) shows "signed out" in the real time card instead of "offline".
+- `tests/e2e/get-centrifugo.sh` downloads the Centrifugo binary for Linux and macOS on amd64 and arm64 (others: a clear message), checks the checksum with `shasum` where `sha256sum` is missing, and replaces a binary that is not the pinned version instead of trusting any file already there.
+
 ## 1.6.1 (2026-12-30)
 
 Requires `seba1rx/tabmanager` ^1.4 when tabmanager is used (`require-dev` and `suggest`).
