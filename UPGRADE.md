@@ -2,6 +2,11 @@
 
 `composer update` only updates `vendor/`. **Your copies of controllers, middlewares, routes, templates and config are not touched**: apply these changes by hand. The reference for each file is this repository.
 
+## 1.6.0 → 1.6.1 (tabmanager 1.4)
+
+- [ ] `bootstrap.php`: add `defined('TABMANAGER_ENDPOINTS') || define('TABMANAGER_ENDPOINTS', false);` **before** `require_once APP_ROOT . '/vendor/autoload.php';` (copy the comment too). Without it, tabmanager answers `/tabmanager/*` with its own native session. Apply it even if `composer update` already gave you tabmanager 1.4: the line is what switches them off.
+- [ ] If you installed tabmanager: `composer require seba1rx/tabmanager:^1.4` (add `--dev` if you keep it in `require-dev`), then `php bin/publish-assets.php`.
+
 ## 1.5.2 → 1.6.0 (exhaust 1.10, optional real time)
 
 - [ ] `composer require seba1rx/exhaust:^1.10 -W`, then `php bin/publish-assets.php`. Read `vendor/seba1rx/exhaust/UPGRADE.md`, sections "1.9.0 → 1.9.1" and "1.9.1 → 1.10.0".

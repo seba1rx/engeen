@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.1 (2026-12-30)
+
+Requires `seba1rx/tabmanager` ^1.4 when tabmanager is used (`require-dev` and `suggest`).
+
+### Changed — check when upgrading
+
+- `bootstrap.php` defines `TABMANAGER_ENDPOINTS` = `false` before the autoloader: tabmanager's own `/tabmanager/*` endpoints, which Composer's autoloader answered with a native PHP session outside the app's session and middlewares, are off. The app's `/tabs/*` routes are unchanged. Nothing changes for an app that does not install tabmanager.
+
 ## 1.6.0 (2026-12-29)
 
 Requires `seba1rx/exhaust` ^1.10. Optional: `seba1rx/exhaust-websocket` ^1.1.1 and `seba1rx/tabmanager` ^1.3 (`suggest`, and `require-dev` for the skeleton's own tests).
