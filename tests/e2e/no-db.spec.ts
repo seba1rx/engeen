@@ -37,8 +37,8 @@ test('the Documentation link renders every section, and the brand goes back', as
   await expect(page.getByRole('heading', { name: 'Engeen documentation' })).toBeVisible();
 
   const sections = page.locator('section.docs-section');
-  await expect(sections).toHaveCount(15);
-  await expect(page.locator('#docs-nav a')).toHaveCount(15);
+  await expect(sections).toHaveCount(16);
+  await expect(page.locator('#docs-nav a')).toHaveCount(16);
   for (const id of ['quick-start', 'routing', 'views', 'sessions', 'security', 'database', 'tools', 'deploy']) {
     await expect(page.locator(`#${id} h2`)).toBeVisible();
   }
@@ -148,9 +148,10 @@ test('a toast of a response stays on screen (Commands::toast and popToast in a s
     await page.evaluate(() => Swal.close());
   }
 
-  // a response without toast or dialog still closes the loading dialog
+  // a response without toast or dialog still closes the loading dialog of its own request (exhaust 1.9.1+:
+  // executeCommands() called directly closes it only with its third argument, as Engeen.request does)
   await page.evaluate(() => Engeen._dialogDriver.loading());
-  await page.evaluate(() => Engeen.executeCommands({ console_log: 'done' }));
+  await page.evaluate(() => Engeen.executeCommands({ console_log: 'done' }, null, true));
   await expect(page.locator('.swal2-popup')).toBeHidden();
   expect(problems).toEqual([]);
 });

@@ -26,6 +26,14 @@ if ($code !== 0) {
     exit(3);
 }
 
+// the optional websocket package keeps its state in five tables (an app creates them with
+// `php bin/engeen websocket:table` + migrate); the tests of the "on" mode need them
+if (class_exists(\ExhaustWebsocket\Pdo\Schema::class)) {
+    foreach (\ExhaustWebsocket\Pdo\Schema::create('ws_') as $sql) {
+        \Illuminate\Database\Capsule\Manager::connection()->statement($sql);
+    }
+}
+
 $users = [
     'alice@engeen.test' => 'correct horse',
     'num@engeen.test' => '123456',
